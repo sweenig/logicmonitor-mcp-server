@@ -93,10 +93,13 @@ export class RateLimiter {
     if (!info || !info.resetTime) return 0;
 
     const now = Date.now();
-    const delay = Math.max(0, info.resetTime - now);
+    // Once the reset time has passed there is nothing left to wait for. Without this, the stored
+    // info (remaining 0 until the next response refreshes it) made every attempt after a 429 sleep
+    // another second, on top of the sleep that had already taken it past the reset.
+    if (info.resetTime <= now) return 0;
 
     // Add small buffer to ensure we're past the reset
-    return delay + 1000;
+    return info.resetTime - now + 1000;
   }
 
   /**

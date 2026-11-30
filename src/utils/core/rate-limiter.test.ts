@@ -2,7 +2,7 @@
  * Tests for rate limiter utilities
  */
 
-import { describe, it, expect, beforeEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import { rateLimiter } from './rate-limiter.js';
 
 describe('Rate Limiter', () => {
@@ -140,6 +140,17 @@ describe('Rate Limiter', () => {
       expect(delay).toBeGreaterThan(4000); // At least 4 seconds (with 1s buffer)
       expect(delay).toBeLessThanOrEqual(6000); // At most 6 seconds
     });
+
+    it('should return 0 once the reset time has passed, without the 1s buffer', () => {
+      rateLimiter.updateRateLimitInfo('test', {
+        remaining: 0,
+        limit: 100,
+        resetTime: Date.now() - 10,
+        window: 60,
+      });
+
+      expect(rateLimiter.calculateDelayUntilReset('test')).toBe(0);
+    });
   });
 
   describe('calculateBackoff', () => {
@@ -164,34 +175,42 @@ describe('Rate Limiter', () => {
 
   describe('executeWithRetry', () => {
     it('prefers the real reset-time delay from headers over guessed exponential backoff', async () => {
-      rateLimiter.updateRateLimitInfo('retry-key', {
-        remaining: 0,
-        limit: 100,
-        resetTime: Date.now() + 50, // short window so the test resolves quickly
-        window: 1,
-      });
+      // Fake timers: the test pins the waits, not the wall clock, so a busy machine cannot make it flaky.
+      jest.useFakeTimers();
+      try {
+        let attempts = 0;
+        const fn = async () => {
+          attempts++;
+          if (attempts === 1) {
+            // What the client does on a 429: store the response's rate limit headers, then throw.
+            rateLimiter.updateRateLimitInfo('retry-key', {
+              remaining: 0,
+              limit: 100,
+              resetTime: Date.now() + 50,
+              window: 1,
+            });
+            throw new Error('LogicMonitor API Error: 429');
+          }
+          return 'success';
+        };
 
-      let attempts = 0;
-      const fn = async () => {
-        attempts++;
-        if (attempts === 1) {
-          throw new Error('LogicMonitor API Error: 429');
-        }
-        return 'success';
-      };
+        const start = Date.now();
+        let elapsed = -1;
+        const run = rateLimiter.executeWithRetry(fn, 'retry-key').then(result => {
+          elapsed = Date.now() - start;
+          return result;
+        });
+        await jest.advanceTimersByTimeAsync(10000);
 
-      const start = Date.now();
-      const result = await rateLimiter.executeWithRetry(fn, 'retry-key');
-      const elapsed = Date.now() - start;
-
-      expect(result).toBe('success');
-      expect(attempts).toBe(2);
-      // calculateDelayUntilReset adds a fixed 1s buffer, so this should land near ~1050ms,
-      // not the much larger default exponential backoff (which would still succeed but this
-      // pins the behavior to the header-driven path rather than the guess-based one).
-      expect(elapsed).toBeGreaterThanOrEqual(1000);
-      expect(elapsed).toBeLessThan(5000);
-    }, 10000);
+        expect(await run).toBe('success');
+        expect(attempts).toBe(2);
+        // One wait of the 50ms window plus calculateDelayUntilReset's 1s buffer. Exponential backoff
+        // would add 1s+ jitter, and a second wait on the stale remaining:0 would push this past 2s.
+        expect(elapsed).toBe(1050);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
 
     it('falls back to exponential backoff when no header info is available', async () => {
       let attempts = 0;
