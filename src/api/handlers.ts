@@ -18,7 +18,7 @@ import { autoFormatFilter, escapeFilterValue, SEARCH_FIELDS } from '../utils/hel
 import { extractDataSourceScripts, extractConfigSourceScripts } from '../utils/helpers/logicmodule-scripts.js';
 import { toEpochSeconds, toEpochMillis } from '../utils/helpers/epoch.js';
 import { curateDataSource, compactDataPoint } from '../utils/helpers/datasource-view.js';
-import { normalizeCollectorAttribute, normalizeAutoDiscoveryConfig, mergeAutoDiscoveryConfig, fillDatapointsFromSaved, findDroppedDatapoints, findDroppedConfigChecks } from '../utils/helpers/datasource-payload.js';
+import { normalizeCollectorAttribute, normalizeAutoDiscoveryConfig, mergeAutoDiscoveryConfig, fillDatapointsFromSaved, mergeDatapointPatch, findDroppedDatapoints, findDroppedConfigChecks } from '../utils/helpers/datasource-payload.js';
 import { parseDiscoveryOutput, evaluateDatapoints, stripReturnHeader, datapointWarnings, describeScriptRun } from '../utils/helpers/datasource-test.js';
 import { buildGraphBody } from '../utils/helpers/datasource-graph.js';
 import { runDebugCommand, fetchDebugResult, normalizeWaitSeconds } from '../utils/helpers/debug-command.js';
@@ -566,7 +566,7 @@ export class LogicMonitorHandlers {
     return warnings;
   }
 
-  private async prepareDatapointUpdate(dataSourceId: number, updates: Record<string, any>, allowRemoval: boolean): Promise<void> {
+  private async prepareDatapointUpdate(dataSourceId: number, updates: Record<string, any>, allowRemoval: boolean, patch = false): Promise<void> {
     if (updates.dataPoints === undefined) return;
     const dataPoints = parseJsonArray(updates.dataPoints);
     if (!Array.isArray(dataPoints)) {
@@ -588,6 +588,11 @@ export class LogicMonitorHandlers {
       );
     }
 
+    if (patch) {
+      updates.dataPoints = fillDatapointsFromSaved(mergeDatapointPatch(dataPoints, saved), saved);
+      return;
+    }
+
     const dropped = findDroppedDatapoints(dataPoints, saved);
     if (dropped.length > 0 && !allowRemoval) {
       const list = dropped.map(dp => `${dp.name} (id ${dp.id})`).join(', ');
@@ -597,7 +602,8 @@ export class LogicMonitorHandlers {
         ErrorCodes.INVALID_PARAMETERS,
         { dataSourceId, dropped },
         [
-          `Send every datapoint, each with its "id" (an id alone keeps a datapoint as it is): ${list}`,
+          'To change only some datapoints, pass patchDataPoints:true and send just those (matched by "id" or "name"); the rest are kept as saved',
+          `Or send every datapoint, each with its "id" (an id alone keeps a datapoint as it is): ${list}`,
           'A datapoint sent without an "id" is created as a new one and does not keep a saved datapoint of the same name',
           'Pass allowDatapointRemoval:true only when the user has explicitly asked for these datapoints to be deleted',
         ],
@@ -1414,7 +1420,7 @@ export class LogicMonitorHandlers {
         }
 
         case 'update_datasource': {
-          const { dataSourceId, allowDatapointRemoval, ...updates } = args;
+          const { dataSourceId, allowDatapointRemoval, patchDataPoints, ...updates } = args;
           if (updates.useWildValueAsUUID !== undefined) updates.useWildValueAsUUID = isTrue(updates.useWildValueAsUUID);
           if (updates.collectorAttribute !== undefined) {
             updates.collectorAttribute = normalizeCollectorAttribute(updates.collectorAttribute, updates.collectMethod, false);
@@ -1426,7 +1432,7 @@ export class LogicMonitorHandlers {
             );
           }
           if (updates.dataPoints !== undefined) updates.dataPoints = this.applyDatapointThresholds(updates.dataPoints);
-          await this.prepareDatapointUpdate(dataSourceId, updates, isTrue(allowDatapointRemoval));
+          await this.prepareDatapointUpdate(dataSourceId, updates, isTrue(allowDatapointRemoval), isTrue(patchDataPoints));
           const updated = await this.client.updateDataSource(dataSourceId, updates);
           const withoutId = Array.isArray(updates.dataPoints)
             ? updates.dataPoints.filter((dp: any) => dp && typeof dp === 'object' && dp.id === undefined).length

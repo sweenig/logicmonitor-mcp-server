@@ -122,6 +122,32 @@ export function fillDatapointsFromSaved(sent: unknown[], saved: unknown[]): unkn
 }
 
 /**
+ * Patch mode for an update's datapoint list: the sent datapoints are changes, not the whole list. Each
+ * one is matched to a saved datapoint by id, else by name, and its id is set so it is merged onto that
+ * datapoint (see fillDatapointsFromSaved). Saved datapoints that are not mentioned are kept as they are
+ * (sent as just their id). A sent datapoint that matches nothing is created as a new one. The result is
+ * the complete list LogicMonitor expects, so nothing is dropped.
+ */
+export function mergeDatapointPatch(patch: unknown[], saved: unknown[]): unknown[] {
+  const savedList = saved.filter(dp => dp && typeof dp === 'object' && (dp as any).id !== undefined) as Array<Record<string, any>>;
+  const idOf = (dp: Record<string, any>) => String(dp.id);
+  const byId = new Map(savedList.map(dp => [idOf(dp), dp]));
+  const byName = new Map(savedList.filter(dp => typeof dp.name === 'string').map(dp => [dp.name as string, dp]));
+  const changes = new Map<string, Record<string, any>>();
+  const created: unknown[] = [];
+  for (const dp of patch) {
+    if (!dp || typeof dp !== 'object') { created.push(dp); continue; }
+    const entry = dp as Record<string, any>;
+    const match = entry.id !== undefined && entry.id !== null
+      ? byId.get(String(entry.id))
+      : typeof entry.name === 'string' ? byName.get(entry.name) : undefined;
+    if (!match) { created.push(dp); continue; }
+    changes.set(idOf(match), { ...(changes.get(idOf(match)) ?? {}), ...entry, id: match.id });
+  }
+  return [...savedList.map(dp => changes.get(idOf(dp)) ?? { id: dp.id }), ...created];
+}
+
+/**
  * The saved items (datapoints, config checks) that an update's list would delete. LogicMonitor replaces
  * the whole list, so a saved item whose id is not in the list is deleted. For datapoints that also
  * removes the collected history, permanently. An item sent without an id is created as a new one, so it
