@@ -1549,6 +1549,42 @@ describe('LogicMonitorHandlers', () => {
         ] });
       });
 
+      it('patchDataPoints: changes one datapoint by id and leaves the others and its other fields as saved', async () => {
+        mockClient.getDataSource.mockResolvedValue({ dataPoints: [
+          { id: 1, dataSourceId: 5, name: 'a', alertExpr: '> 1', rawDataFieldName: 'output', originId: 'oa' },
+          { id: 2, dataSourceId: 5, name: 'b', alertExpr: '> 2', rawDataFieldName: 'output', originId: 'ob' },
+        ] });
+        mockClient.updateDataSource.mockReset();
+        mockClient.updateDataSource.mockResolvedValue({ id: 5 });
+
+        await handlers.handleToolCall('update_datasource', {
+          dataSourceId: 5, patchDataPoints: 'true', dataPoints: [{ id: 2, alertExpr: '> 9' }],
+        });
+
+        expect(mockClient.updateDataSource).toHaveBeenCalledWith(5, { dataPoints: [
+          { id: 1, name: 'a', alertExpr: '> 1', rawDataFieldName: 'output', originId: 'oa' },
+          { id: 2, name: 'b', alertExpr: '> 9', rawDataFieldName: 'output', originId: 'ob' },
+        ] });
+      });
+
+      it('patchDataPoints: matches by name, and creates an entry that matches nothing', async () => {
+        mockClient.getDataSource.mockResolvedValue({ dataPoints: [
+          { id: 1, name: 'a', alertExpr: '> 1' }, { id: 2, name: 'b', alertExpr: '> 2' },
+        ] });
+        mockClient.updateDataSource.mockReset();
+        mockClient.updateDataSource.mockResolvedValue({ id: 5 });
+
+        await handlers.handleToolCall('update_datasource', {
+          dataSourceId: 5, patchDataPoints: true, dataPoints: [{ name: 'a', alertExpr: '> 7' }, { name: 'new', rawDataFieldName: 'output' }],
+        });
+
+        expect(mockClient.updateDataSource).toHaveBeenCalledWith(5, { dataPoints: [
+          { id: 1, name: 'a', alertExpr: '> 7' },
+          { id: 2, name: 'b', alertExpr: '> 2' },
+          { name: 'new', rawDataFieldName: 'output' },
+        ] });
+      });
+
       it('does not look anything up when dataPoints is not part of the update', async () => {
         mockClient.getDataSource.mockReset();
         mockClient.updateDataSource.mockResolvedValue({ id: 5 });
@@ -1568,6 +1604,9 @@ describe('LogicMonitorHandlers', () => {
         await expect(handlers.handleToolCall('update_datasource', {
           dataSourceId: 5, dataPoints: [{ id: 2, alertExpr: '> 0 0' }],
         })).rejects.toThrow(/would delete 2 saved datapoint\(s\).*a \(id 1\), c \(id 3\).*history/);
+        await expect(handlers.handleToolCall('update_datasource', {
+          dataSourceId: 5, dataPoints: [{ id: 2, alertExpr: '> 0 0' }],
+        })).rejects.toMatchObject({ suggestions: expect.arrayContaining([expect.stringContaining('patchDataPoints:true')]) });
         expect(mockClient.updateDataSource).not.toHaveBeenCalled();
       });
 
