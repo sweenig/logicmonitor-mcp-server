@@ -770,7 +770,8 @@ describe('getLogicMonitorTools', () => {
             tool.name !== 'get_datasource_scripts' &&
             tool.name !== 'get_configsource_scripts' &&
             tool.name !== 'get_resource_group_datasource_thresholds' &&
-            tool.name !== 'get_resource_group_membership') {
+            tool.name !== 'get_resource_group_membership' &&
+            tool.name !== 'get_collector_installer_command') {
           expect(properties).toHaveProperty('fields');
         }
       });
@@ -974,5 +975,14 @@ describe('widget column guidance', () => {
     expect(tool('update_widget').description).toMatch(/instanceProperty/);
     expect(tool('create_widget').description).toMatch(/standard column list/);
     for (const name of ['create_widget', 'update_widget']) expect(tool(name).description).toMatch(/row label[^.]*not resolve|do(es)? not resolve property tokens|not resolved by LogicMonitor/);
+  });
+});
+
+describe('get_collector_installer_command', () => {
+  it('is a write tool: offered in read-write mode and hidden when the server is read-only', () => {
+    const all = getLogicMonitorTools(false).find(t => t.name === 'get_collector_installer_command');
+    expect(all?.annotations?.readOnlyHint).toBe(false);
+    expect(all?.inputSchema.required).toEqual(['collectorId']);
+    expect(getLogicMonitorTools(true).some(t => t.name === 'get_collector_installer_command')).toBe(false);
   });
 });

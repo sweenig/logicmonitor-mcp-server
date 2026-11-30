@@ -65,6 +65,28 @@ describe('LogicMonitor Client Utils', () => {
     });
   });
 
+  describe('collector download token', () => {
+    const originalFetch = global.fetch;
+    afterEach(() => { global.fetch = originalFetch; });
+
+    it('asks for the token with a cache-busting unix timestamp in _', async () => {
+      const fetchMock = jest.fn(async (..._args: any[]) => new Response(JSON.stringify({ token: 'FAKE0TOKEN' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      global.fetch = fetchMock as unknown as typeof fetch;
+      const client = new LogicMonitorClient({ company: 'test', bearerToken: 'token' });
+      const before = Math.floor(Date.now() / 1000);
+
+      const result = await client.getCollectorDownloadToken(129);
+
+      const url = new URL(String(fetchMock.mock.calls[0][0]));
+      expect(url.pathname).toBe('/santaba/rest/setting/collector/collectors/129/downloadToken');
+      expect(Number(url.searchParams.get('_'))).toBeGreaterThanOrEqual(before);
+      expect(Number(url.searchParams.get('_'))).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+      expect((fetchMock.mock.calls[0][1] as any).method).toBe('GET');
+      expect(result.token).toBe('FAKE0TOKEN');
+      expect(client.getRestBaseUrl()).toBe('https://test.logicmonitor.com/santaba/rest');
+    });
+  });
+
   describe('datasource useWildValueAsUUID', () => {
     const originalFetch = global.fetch;
     afterEach(() => { global.fetch = originalFetch; });
