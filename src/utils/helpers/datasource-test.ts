@@ -18,9 +18,15 @@ export interface DatapointResult {
   note?: string;
 }
 
-/** The debug console prefixes script output with "returns N"; that line is not script output. */
+/**
+ * The debug console prefixes script output with "returns N" (the script's return value) and then an
+ * "output:" label on a line of its own; neither is script output. Only an "output:" that stands alone
+ * at the start is the label, so a script that prints "output: 5" keeps its line.
+ */
 export function stripReturnHeader(output: string): string {
-  return (output ?? '').replace(/^\s*returns\s+-?\d+[ \t]*\r?\n?/i, '');
+  return (output ?? '')
+    .replace(/^\s*returns\s+-?\d+[ \t]*\r?\n?/i, '')
+    .replace(/^\s*output:[ \t]*(\r?\n|$)/i, '');
 }
 
 function decode(text: string): string {
@@ -52,29 +58,33 @@ function asValue(text: string): number | string {
   return trimmed !== '' && Number.isFinite(Number(trimmed)) ? Number(trimmed) : trimmed;
 }
 
-/** Exit code from the debug console's "returns N" header, if the output has one. */
-export function exitCodeOf(output: string): number | undefined {
+/**
+ * The script's return value from the debug console's "returns N" header, if the output has one. It is
+ * the value of the script's last statement, not an exit code: "return 1" and a final "def x = 5" report
+ * "returns 1" and "returns 5" with no failure (checked on a collector).
+ */
+export function returnValueOf(output: string): number | undefined {
   const match = /^\s*returns\s+(-?\d+)/i.exec(output ?? '');
   return match ? Number(match[1]) : undefined;
 }
 
 /**
- * What a debug-command result says about how a script run went: its exit code and any error text the
+ * What a debug-command result says about how a script run went: its return value and any error text the
  * collector returned (stderr, error, errorMessage, exception fields). The collector's answer to
  * "!groovy" carries only the combined output, so stderr is usually absent; a script that printed
  * nothing is reported so the caller does not mistake it for a clean run.
  */
-export function describeScriptRun(run: any): { exitCode?: number; error?: string; empty: boolean } {
+export function describeScriptRun(run: any): { returnValue?: number; error?: string; empty: boolean } {
   const output = String(run?.output ?? '');
-  const exitCode = exitCodeOf(output);
+  const returnValue = returnValueOf(output);
   const errors = ['stderr', 'error', 'errorMessage', 'exception']
     .map(field => run?.[field])
     .filter((v: unknown) => typeof v === 'string' && v.trim() !== '' && !/^0$/.test(v.trim()));
   return {
-    ...(exitCode !== undefined ? { exitCode } : {}),
+    ...(returnValue !== undefined ? { returnValue } : {}),
     ...(errors.length > 0 ? { error: errors.join('\n') } : {}),
-    // The console labels the script's output with "output:"; that label alone means nothing was printed.
-    empty: stripReturnHeader(output).replace(/^\s*output:/i, '').trim() === '',
+    // stripReturnHeader also drops the console's "output:" label, so an empty remainder means nothing was printed.
+    empty: stripReturnHeader(output).trim() === '',
   };
 }
 

@@ -6,6 +6,26 @@ describe('stripReturnHeader', () => {
     expect(stripReturnHeader('returns 0\na=1\n')).toBe('a=1\n');
     expect(stripReturnHeader('a=1')).toBe('a=1');
   });
+
+  it('removes the real console shape "returns N" then an "output:" label line', () => {
+    expect(stripReturnHeader('returns 0\noutput:\na=1\n')).toBe('a=1\n');
+    expect(stripReturnHeader('returns 5\noutput:\n')).toBe('');
+    expect(stripReturnHeader('returns 0\r\noutput:\r\na=1')).toBe('a=1');
+  });
+
+  it('keeps a printed line that starts with "output:" and has text after it', () => {
+    expect(stripReturnHeader('returns 0\noutput:\noutput: 5\n')).toBe('output: 5\n');
+    expect(stripReturnHeader('returns 0\noutput: 5\n')).toBe('output: 5\n');
+  });
+});
+
+describe('nameValueLines through evaluateDatapoints', () => {
+  it('does not read the "output:" label as a name-value line', () => {
+    const dp = [{ name: 'output', postProcessorMethod: 'namevalue', postProcessorParam: 'output' }];
+    const [result] = evaluateDatapoints(dp, 'returns 0\noutput:\na=1\n');
+    expect(result.value).toBeUndefined();
+    expect(result.note).toMatch(/no "output=value"/);
+  });
 });
 
 describe('parseDiscoveryOutput', () => {

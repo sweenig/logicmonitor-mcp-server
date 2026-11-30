@@ -1912,17 +1912,36 @@ describe('LogicMonitorHandlers', () => {
         mockClient.executeDebugCommand.mockResolvedValue({ output: 'returns 0\n11.daysSinceLastUsedOn: 87\n' } as any);
         const result: any = await handlers.handleToolCall('test_datasource', { dataSourceId: 1, deviceId: 9 });
         expect(result.results).toEqual([{ datapoints: [{ name: 'd', value: 87 }] }]);
-        expect(result.collection.exitCode).toBe(0);
+        expect(result.collection.returnValue).toBe(0);
       });
 
-      it('says so when a script prints nothing, with exit code and error text', async () => {
+      it('shows the real console shape without its "returns" and "output:" lines, and names the return value', async () => {
+        mockClient.getDataSource.mockResolvedValue({
+          collectMethod: 'script', collectorAttribute: { groovyScript: 'collect' },
+          dataPoints: [
+            { name: 'd', postProcessorMethod: 'namevalue', postProcessorParam: 'a', rawDataFieldName: 'output' },
+            { name: 'o', postProcessorMethod: 'namevalue', postProcessorParam: 'output', rawDataFieldName: 'output' },
+          ],
+        });
+        // a script that ends in "def x = 5" and prints a=1: the console says "returns 5", which is no failure
+        mockClient.executeDebugCommand.mockResolvedValue({ output: 'returns 5\noutput:\na=1\n' } as any);
+        const result: any = await handlers.handleToolCall('test_datasource', { dataSourceId: 1, deviceId: 9 });
+        expect(result.collection.output).toBe('a=1\n');
+        expect(result.collection.returnValue).toBe(5);
+        expect(result.collection.exitCode).toBeUndefined();
+        expect(result.warnings).toBeUndefined();
+        expect(result.results[0].datapoints[0]).toEqual({ name: 'd', value: 1 });
+        expect(result.results[0].datapoints[1].value).toBeUndefined();
+      });
+
+      it('says so when a script prints nothing, with return value and error text', async () => {
         mockClient.getDataSource.mockResolvedValue({ ...batchDs, dataPoints: [{ ...batchDs.dataPoints[0], rawDataFieldName: 'output' }] });
         mockClient.executeDebugCommand.mockImplementation(async (cmd: string) =>
           (cmd.includes('discover') ? { output: 'returns 1\noutput:\n', stderr: 'boom' } : { output: 'returns 0\noutput:\n' }) as any);
         const result: any = await handlers.handleToolCall('test_datasource', { dataSourceId: 1, deviceId: 9 });
-        expect(result.discovery).toMatchObject({ exitCode: 1, error: 'boom' });
+        expect(result.discovery).toMatchObject({ returnValue: 1, error: 'boom' });
         expect(result.warnings).toHaveLength(2);
-        expect(result.warnings[0]).toMatch(/Active Discovery script printed nothing \(exit code 1; error: boom\)/);
+        expect(result.warnings[0]).toMatch(/Active Discovery script printed nothing \(return value 1; error: boom\)/);
         expect(result.warnings[1]).toMatch(/Collection script printed nothing/);
       });
 

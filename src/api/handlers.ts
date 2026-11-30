@@ -783,19 +783,19 @@ export class LogicMonitorHandlers {
   }
 
   /**
-   * Exit code and error text of a script run for test_datasource, and a warning when it printed
+   * Return value and error text of a script run for test_datasource, and a warning when it printed
    * nothing (a silent failure otherwise looks like a clean run).
    */
   private scriptRunDetails(run: any, label: string, warnings: string[]): Record<string, any> {
     const info = describeScriptRun(run);
     if (info.empty) {
       const why = [
-        info.exitCode !== undefined ? `exit code ${info.exitCode}` : undefined,
+        info.returnValue !== undefined ? `return value ${info.returnValue}` : undefined,
         info.error ? `error: ${info.error}` : undefined,
       ].filter(Boolean).join('; ');
       warnings.push(`${label} printed nothing${why ? ` (${why})` : ''}. The collector returns no stderr for this run, so a failure shows only as empty output; println calls inside nested closures may not reach the output, so try a plain for-loop, and wrap the body in try/catch that prints the exception.`);
     }
-    return { ...(info.exitCode !== undefined ? { exitCode: info.exitCode } : {}), ...(info.error ? { error: info.error } : {}) };
+    return { ...(info.returnValue !== undefined ? { returnValue: info.returnValue } : {}), ...(info.error ? { error: info.error } : {}) };
   }
 
   /** Make sure a fields list asks for hostGroupIds (needed to expand groups); "*" and no list already include it. */
