@@ -164,7 +164,7 @@ describe('dashboards-and-widgets knowledge resource', () => {
   it('explains how to build a percentage gauge', async () => {
     const content = await readLMResource('lm://knowledge/dashboards-and-widgets');
     const text = typeof content === 'string' ? content : JSON.stringify(content);
-    for (const term of ['Gauge widget', 'aggregateFunction', 'AVERAGE', '* 100', 'denominator', 'No Data']) {
+    for (const term of ['Gauge widget', 'aggregateFunction', 'AVERAGE', '* 100', 'denominator', 'No Data', '(1 - ', 'all three `colorThresholds` levels', 'after the AVERAGE', '600']) {
       expect(text).toContain(term);
     }
   });

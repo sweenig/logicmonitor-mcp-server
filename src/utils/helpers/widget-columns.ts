@@ -282,3 +282,19 @@ export function applyTableColumnChanges(
   if (!Array.isArray(settings.propertyColumns)) settings.propertyColumns = [];
   return { displaySettings: settings, columns: dpColumns };
 }
+
+/**
+ * A gauge's colorThresholds must carry all three levels (2 warning, 3 error, 4 critical). LogicMonitor gives
+ * a level that is left out the default "> 0", which colours a "full is good" gauge wrongly (it is not
+ * filled in here because the right values depend on which way the gauge points). Returns the missing
+ * levels as an error message, or undefined when the list is complete.
+ */
+export function gaugeThresholdsError(colorThresholds: unknown): string | undefined {
+  const list = Array.isArray(colorThresholds) ? colorThresholds : [];
+  const have = new Set(list.map((t: any) => Number(t?.level)));
+  const missing = [2, 3, 4].filter(level => !have.has(level));
+  if (missing.length === 0) return undefined;
+  return `A gauge's colorThresholds must set all three levels (2 warning, 3 error, 4 critical); missing level ${missing.join(', ')}. `
+    + 'LogicMonitor gives a level that is left out the default "> 0", which colours the gauge wrongly. '
+    + 'For a "full is good" gauge send [{"relation":"<=","threshold":80,"level":2},{"relation":"<=","threshold":50,"level":3},{"relation":"<=","threshold":40,"level":4}].';
+}
