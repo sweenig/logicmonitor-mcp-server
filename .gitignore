@@ -17,3 +17,4 @@ swagger.json
 context_data/*
 .claude/*
 CLAUDE.local.md
+scratch/*
