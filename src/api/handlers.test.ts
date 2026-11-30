@@ -186,6 +186,8 @@ describe('LogicMonitorHandlers', () => {
       listWebsiteCheckpoints: jest.fn(),
       getTopology: jest.fn(),
       listCollectorVersions: jest.fn(),
+      getCollectorDownloadToken: jest.fn(),
+      getRestBaseUrl: jest.fn(),
       listCollectorEvents: jest.fn(),
     } as unknown as jest.Mocked<LogicMonitorClient>;
 
@@ -4913,6 +4915,92 @@ describe('LogicMonitorHandlers', () => {
 
       expect(mockClient.getTopology).toHaveBeenCalled();
       expect(mockClient.listCollectorVersions).toHaveBeenCalled();
+    });
+  });
+
+  describe('get_collector_installer_command', () => {
+    // Not a real token: the tests never use one.
+    const TOKEN = 'FAKE0TOKEN0FOR0TESTS';
+    const BASE = 'https://acme.logicmonitor.com/santaba/rest';
+    const versions = { items: [
+      { majorVersion: 41, minorVersion: 300, stable: false },
+      { majorVersion: 41, minorVersion: 3, stable: true },
+      { majorVersion: 39, minorVersion: 5, stable: true },
+    ] };
+
+    beforeEach(() => {
+      mockClient.getCollector.mockReset();
+      mockClient.listCollectorVersions.mockReset();
+      mockClient.getCollectorDownloadToken.mockReset();
+      mockClient.getRestBaseUrl.mockReturnValue(BASE);
+      mockClient.listCollectorVersions.mockResolvedValue(versions as any);
+      mockClient.getCollectorDownloadToken.mockResolvedValue({ token: TOKEN } as any);
+    });
+
+    it('builds the Windows URL and PowerShell block from the collector arch, size and the highest stable version', async () => {
+      mockClient.getCollector.mockResolvedValue({ id: 125, arch: 'Win64', collectorSize: 'medium' } as any);
+
+      const result: any = await handlers.handleToolCall('get_collector_installer_command', { collectorId: 125 });
+
+      const url = `${BASE}/setting/collector/collectors/125/installers/win64?collectorVersion=41003&token=${TOKEN}&collectorSize=medium&v=3&monitorOthers=true`;
+      expect(mockClient.getCollectorDownloadToken).toHaveBeenCalledWith(125);
+      expect(result).toMatchObject({ collectorId: 125, platform: 'win64', version: '41.003', collectorSize: 'medium', url });
+      expect(result.command).toContain(`DownloadFile("${url}", "$env:USERPROFILE\\LM125.exe")`);
+      expect(result.command.endsWith('&"$env:USERPROFILE\\LM125.exe" /q')).toBe(true);
+      expect(result.command).not.toMatch(/cls/);
+      expect(result.warning).toMatch(/credential/);
+    });
+
+    it('builds the Linux curl line, chmod and sudo, with no monitorOthers', async () => {
+      mockClient.getCollector.mockResolvedValue({ id: 129, arch: 'Linux64', collectorSize: 'small' } as any);
+
+      const result: any = await handlers.handleToolCall('get_collector_installer_command', { collectorId: 129 });
+
+      const url = `${BASE}/setting/collector/collectors/129/installers/linux64?collectorVersion=41003&token=${TOKEN}&collectorSize=small&v=3`;
+      expect(result.platform).toBe('linux64');
+      expect(result.collectorSize).toBe('small');
+      expect(result.url).toBe(url);
+      expect(result.command).toBe([
+        `curl -o LogicmonitorSetup64_129.bin "${url}"`,
+        'chmod +x LogicmonitorSetup64_129.bin',
+        'sudo ./LogicmonitorSetup64_129.bin',
+      ].join('\n'));
+    });
+
+    it('honours version, collectorSize and platform arguments', async () => {
+      mockClient.getCollector.mockResolvedValue({ id: 129, arch: 'Linux64', collectorSize: 'small' } as any);
+
+      const result: any = await handlers.handleToolCall('get_collector_installer_command', {
+        collectorId: 129, version: '39.5', collectorSize: 'large', platform: 'win64',
+      });
+
+      expect(result).toMatchObject({ platform: 'win64', version: '39.005', collectorSize: 'large' });
+      expect(result.url).toContain('installers/win64?collectorVersion=39005&token=');
+      expect(result.url).toContain('collectorSize=large');
+    });
+
+    it('refuses a version the portal does not offer, without asking for a token', async () => {
+      mockClient.getCollector.mockResolvedValue({ id: 129, arch: 'Linux64', collectorSize: 'small' } as any);
+
+      await expect(handlers.handleToolCall('get_collector_installer_command', { collectorId: 129, version: '40.1' }))
+        .rejects.toThrow(/40\.001 is not available.*41\.003/);
+      expect(mockClient.getCollectorDownloadToken).not.toHaveBeenCalled();
+    });
+
+    it('asks for a platform when the collector arch is not recognised', async () => {
+      mockClient.getCollector.mockResolvedValue({ id: 5, arch: 'Win32' } as any);
+
+      await expect(handlers.handleToolCall('get_collector_installer_command', { collectorId: 5 }))
+        .rejects.toThrow(/pass platform/);
+      expect(mockClient.getCollectorDownloadToken).not.toHaveBeenCalled();
+    });
+
+    it('fails clearly when the portal returns no token', async () => {
+      mockClient.getCollector.mockResolvedValue({ id: 129, arch: 'Linux64', collectorSize: 'small' } as any);
+      mockClient.getCollectorDownloadToken.mockResolvedValue({} as any);
+
+      await expect(handlers.handleToolCall('get_collector_installer_command', { collectorId: 129 }))
+        .rejects.toThrow(/no download token for collector 129/);
     });
   });
 

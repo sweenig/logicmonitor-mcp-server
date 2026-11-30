@@ -506,6 +506,24 @@ export class LogicMonitorClient {
     return this.request<LMResponse<any>>('GET', `/setting/collector/collectors/${collectorId}`, undefined, params);
   }
 
+  /**
+   * The token that authorises downloading and installing a collector. A GET: it returned the same token
+   * on repeated calls and did not rotate it. `_` is a cache-busting timestamp so an old answer is never reused.
+   */
+  async getCollectorDownloadToken(collectorId: number) {
+    return this.request<{ token?: string }>(
+      'GET',
+      `/setting/collector/collectors/${collectorId}/downloadToken`,
+      undefined,
+      { _: Math.floor(Date.now() / 1000) },
+    );
+  }
+
+  /** This portal's REST base, for example https://acme.logicmonitor.com/santaba/rest */
+  getRestBaseUrl(): string {
+    return this.baseUrl;
+  }
+
   async listCollectorEvents(collectorId: number, params?: {
     size?: number;
     offset?: number;

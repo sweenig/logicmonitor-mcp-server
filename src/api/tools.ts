@@ -8782,6 +8782,32 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'get_collector_installer_command',
+    description: 'Get the command that downloads and installs a LogicMonitor (LM) collector, ready to hand to whoever installs it, without opening the portal UI. ' +
+      '\n\n**Returns:** { collectorId, platform, version, collectorSize, url, command, warning, note }. "url" is the installer download URL; "command" is what to run: for a Windows collector the PowerShell block (download to %USERPROFILE%\\LM<id>.exe, then run it silently with /q; no "cls;" to delete), for a Linux collector the curl line the portal UI shows followed by the usual chmod +x and sudo steps (no installer flags are added). ' +
+      '\n\n**⚠️ Credential:** the url and command contain the collector download token. Treat them like a password: send them only to the person installing the collector, and do not paste them into tickets, chat or repositories. ' +
+      '\n\n**Token behaviour (observed on a live portal):** the token is fetched with GET /setting/collector/collectors/{id}/downloadToken. Repeated calls returned the same token, so calling this tool does not rotate or invalidate an earlier command. How long a token stays valid is not known. ' +
+      '\n\n**Defaults:** platform comes from the collector (its "arch", Linux64 or Win64); version is the highest STABLE version the portal offers ("list\\_collector\\_versions"; a newer non-stable one is used only when you ask for it by number); collectorSize is the collector\'s current size. ' +
+      '\n\n**Write tool:** installing a collector needs read-write access, so this tool is offered only when the server is in read-write mode (hidden on read-only portals), even though the call itself changes nothing in the portal. ' +
+      '\n\n**Out of scope:** it does not create the collector record, download the installer, or run anything on the host. ' +
+      '\n\n**Related tools:** "get\\_collector" (arch, size, current build), "list\\_collector\\_versions" (available versions), "list\\_collectors".',
+    annotations: {
+      title: 'Get collector installer command',
+      readOnlyHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        collectorId: { type: 'number', description: 'ID of the collector to install (from "list_collectors"). The command is tied to this collector.' },
+        version: { type: 'string', description: 'Collector version to install, for example "41.003" or "41003" (the minor part is a number, so "41.3" is the same). Default: the highest stable version the portal offers. A version the portal does not list is refused.' },
+        collectorSize: { type: 'string', description: 'Collector size for the installer, for example small, medium or large. Default: the collector\'s current size (see "get_collector").' },
+        platform: { type: 'string', enum: ['win64', 'linux64'], description: 'Installer platform. Default: from the collector\'s own arch (Win64 or Linux64); pass it only to override or when the arch is not recognised.' },
+      },
+      required: ['collectorId'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 /**

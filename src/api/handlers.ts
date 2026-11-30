@@ -7,6 +7,7 @@
 import { LogicMonitorClient } from './client.js';
 import { batchProcessor, smartBatchProcessor as _smartBatchProcessor } from '../utils/helpers/batch-processor.js';
 import { isTrue, parseJsonArray, parseJsonObject } from '../utils/helpers/coerce.js';
+import { chooseCollectorVersion, chooseInstallerPlatform, buildInstallerUrl, buildInstallerCommand, versionLabel } from '../utils/helpers/collector-installer.js';
 import { applyColumnChanges, applyTableColumnChanges, ColumnChange, defaultAlertColumns, gaugeThresholdsError, TableColumnChange } from '../utils/helpers/widget-columns.js';
 import { isAcceptedTopX, topXErrorMessage } from '../utils/helpers/widget-top-x.js';
 import { findWidgetReferences, WIDGET_REFERENCE_FIELDS } from '../utils/helpers/widget-references.js';
@@ -3013,6 +3014,43 @@ export class LogicMonitorHandlers {
             fields: args.fields,
             autoPaginate: args.autoPaginate,
           });
+
+        case 'get_collector_installer_command': {
+          const collectorId = args.collectorId;
+          const collector: any = await this.client.getCollector(collectorId, { fields: 'id,arch,collectorSize' });
+          const versions: any = await this.client.listCollectorVersions({ size: 100 });
+          const platform = chooseInstallerPlatform(args.platform, collector?.arch);
+          const collectorVersion = chooseCollectorVersion(args.version, versions?.items ?? versions?.data?.items ?? []);
+          const collectorSize = String(args.collectorSize ?? collector?.collectorSize ?? 'medium').trim();
+          if (!/^[A-Za-z_]+$/.test(collectorSize)) {
+            throw new InvalidArgumentError(`collectorSize "${collectorSize}" is not a size name; use the value get_collector shows, for example small, medium or large.`);
+          }
+          const tokenResponse: any = await this.client.getCollectorDownloadToken(collectorId);
+          const token = typeof tokenResponse?.token === 'string' ? tokenResponse.token : '';
+          if (token === '') {
+            throw new MCPError(
+              `LogicMonitor returned no download token for collector ${collectorId}.`,
+              ErrorCodes.INVALID_PARAMETERS,
+              { collectorId },
+              ['Check that the collector exists and that this API user may manage collectors'],
+            );
+          }
+          const url = buildInstallerUrl({
+            restBaseUrl: this.client.getRestBaseUrl(), collectorId, platform, collectorVersion, token, collectorSize,
+          });
+          return {
+            collectorId,
+            platform,
+            version: versionLabel(collectorVersion),
+            collectorSize,
+            url,
+            command: buildInstallerCommand(platform, collectorId, url),
+            warning: 'The url and command contain the collector download token, which is a credential: send them only to the person installing this collector and do not paste them into tickets, chats or repositories.',
+            note: platform === 'win64'
+              ? 'Run the command in PowerShell on the Windows host. It installs silently (/q).'
+              : 'The portal UI shows only the curl line; the chmod and sudo lines are the usual next steps. No installer flags were added.',
+          };
+        }
 
         // Collector Versions
         case 'list_collector_versions':
