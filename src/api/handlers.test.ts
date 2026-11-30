@@ -2873,6 +2873,58 @@ describe('LogicMonitorHandlers', () => {
       });
     });
 
+    describe('gauge colorThresholds', () => {
+      const full = [
+        { relation: '<=', threshold: 80, level: 2 },
+        { relation: '<=', threshold: 50, level: 3 },
+        { relation: '<=', threshold: 40, level: 4 },
+      ];
+
+      it('update_widget sends a gauge with all three levels, looking the type up when it is not given', async () => {
+        mockClient.getWidget.mockResolvedValue({ type: 'gauge' });
+        mockClient.updateWidget.mockResolvedValue({ id: 7 });
+
+        await handlers.handleToolCall('update_widget', { widgetId: 7, colorThresholds: full });
+
+        expect(mockClient.updateWidget).toHaveBeenCalledWith(7, { colorThresholds: full });
+      });
+
+      it('update_widget refuses a gauge with levels missing, naming them, and changes nothing', async () => {
+        mockClient.getWidget.mockResolvedValue({ type: 'gauge' });
+        mockClient.updateWidget.mockReset();
+
+        await expect(handlers.handleToolCall('update_widget', {
+          widgetId: 7, colorThresholds: [{ relation: '<=', threshold: 80, level: 2 }],
+        })).rejects.toThrow(/missing level 3, 4/);
+        await expect(handlers.handleToolCall('update_widget', {
+          widgetId: 7, colorThresholds: '[{"relation":"<=","threshold":50,"level":3}]',
+        })).rejects.toThrow(/missing level 2, 4/);
+        expect(mockClient.updateWidget).not.toHaveBeenCalled();
+      });
+
+      it('update_widget leaves colorThresholds of other widget types alone', async () => {
+        mockClient.getWidget.mockResolvedValue({ type: 'bigNumber' });
+        mockClient.updateWidget.mockResolvedValue({ id: 8 });
+
+        await handlers.handleToolCall('update_widget', { widgetId: 8, colorThresholds: [{ relation: '>', threshold: 0, level: 3 }] });
+
+        expect(mockClient.updateWidget).toHaveBeenCalledWith(8, { colorThresholds: [{ relation: '>', threshold: 0, level: 3 }] });
+      });
+
+      it('create_widget refuses a partial gauge list and accepts a full one', async () => {
+        mockClient.createWidget.mockReset();
+        mockClient.createWidget.mockResolvedValue({ id: 9 });
+
+        await expect(handlers.handleToolCall('create_widget', {
+          name: 'g', type: 'gauge', dashboardId: 1, colorThresholds: [{ relation: '>', threshold: 0, level: 3 }],
+        })).rejects.toThrow(/missing level 2, 4/);
+        expect(mockClient.createWidget).not.toHaveBeenCalled();
+
+        await handlers.handleToolCall('create_widget', { name: 'g', type: 'gauge', dashboardId: 1, colorThresholds: full });
+        expect(mockClient.createWidget).toHaveBeenCalledWith({ name: 'g', type: 'gauge', dashboardId: 1, colorThresholds: full });
+      });
+    });
+
     describe('find_widgets_using_datasource', () => {
       it('lists the widgets naming the text, searching every widget unless a dashboard is given', async () => {
         mockClient.listWidgets.mockResolvedValue({ total: 2, items: [
