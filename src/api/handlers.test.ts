@@ -788,6 +788,72 @@ describe('LogicMonitorHandlers', () => {
       });
     });
 
+    describe('list_alerts filter checks', () => {
+      const alert = { id: 'a1', severity: 4 };
+      const sentFilter = () => mockClient.listAlerts.mock.calls[0]?.[0]?.filter;
+
+      it('sends severity words as numbers', async () => {
+        mockClient.listAlerts.mockResolvedValue({ items: [alert], total: 1 });
+        await handlers.handleToolCall('list_alerts', { filter: 'severity:critical' });
+        expect(sentFilter()).toBe('severity:4');
+      });
+
+      it('refuses another non-numeric severity without calling the API', async () => {
+        await expect(handlers.handleToolCall('list_alerts', { filter: 'severity:high' }))
+          .rejects.toThrow(/4 = critical/);
+        expect(mockClient.listAlerts).not.toHaveBeenCalled();
+      });
+
+      it('refuses resourceId and monitorObjectId filters', async () => {
+        await expect(handlers.handleToolCall('list_alerts', { filter: 'resourceId:"1"' }))
+          .rejects.toThrow(/monitorObjectName/);
+        await expect(handlers.handleToolCall('list_alerts', { query: 'monitorObjectId:12' }))
+          .rejects.toThrow(/monitorObjectGroups/);
+        expect(mockClient.listAlerts).not.toHaveBeenCalled();
+      });
+
+      it('hints with the looked-up display name on an empty resourceTemplateName result', async () => {
+        mockClient.listAlerts.mockResolvedValue({ items: [], total: 0 });
+        mockClient.listDataSources.mockResolvedValue({
+          items: [{ id: 1, name: 'LogicMonitor_Portal_Group_Standard', displayName: 'LogicMonitor Portal Group Standard' }],
+          total: 1,
+        });
+        const result = await handlers.handleToolCall('list_alerts', {
+          filter: 'resourceTemplateName:"LogicMonitor_Portal_Group_Standard"',
+        });
+        expect(result.hint).toContain('resourceTemplateName:"LogicMonitor Portal Group Standard"');
+        expect(mockClient.listDataSources.mock.calls[0]?.[0]?.filter).toBe('name:"LogicMonitor_Portal_Group_Standard"');
+      });
+
+      it('still hints when the DataSource lookup fails or finds nothing', async () => {
+        mockClient.listAlerts.mockResolvedValue({ items: [], total: 0 });
+        mockClient.listDataSources.mockRejectedValue(new Error('boom'));
+        const result = await handlers.handleToolCall('list_alerts', {
+          filter: 'resourceTemplateName:"Some_Name"',
+        });
+        expect(result.hint).toContain('resourceTemplateName~"*Some Name*"');
+      });
+
+      it('gives no hint when alerts are found or the filter does not use resourceTemplateName', async () => {
+        mockClient.listAlerts.mockResolvedValue({ items: [alert], total: 1 });
+        const found = await handlers.handleToolCall('list_alerts', { filter: 'resourceTemplateName~"*CPU*"' });
+        expect(found).not.toHaveProperty('hint');
+
+        mockClient.listAlerts.mockResolvedValue({ items: [], total: 0 });
+        const empty = await handlers.handleToolCall('list_alerts', { filter: 'severity:4' });
+        expect(empty).not.toHaveProperty('hint');
+        expect(mockClient.listDataSources).not.toHaveBeenCalled();
+      });
+
+      it('does not return a negative total', async () => {
+        mockClient.listAlerts.mockResolvedValue({ items: [alert], total: -2 });
+        const result = await handlers.handleToolCall('list_alerts', { size: 1 });
+        expect(result).not.toHaveProperty('total');
+        expect(result.count).toBe(1);
+        expect(result.totalNote).toBeDefined();
+      });
+    });
+
     describe('get_alert', () => {
       it('should get alert by ID', async () => {
         const mockAlert = { id: 'alert1', severity: 'error' };
