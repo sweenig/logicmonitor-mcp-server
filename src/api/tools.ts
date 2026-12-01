@@ -4516,10 +4516,10 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n- Trace authentication logic (e.g. collector-local vs wmi.user/wmi.pass vs integrated auth) embedded in the script' +
       '\n\n**Key information:** ' +
       '\n- appliesTo: Logic determining which resource/device this PropertySource runs against' +
-      '\n- scriptType: "embed" (Groovy, in groovyScript), "powershell" (in windowsScript), or "external" (references a script file, args in windowsCmdline/linuxCmdline)' +
+      '\n- scriptType: "embed" (Groovy) or "powerShell" (PowerShell), both with the script text in groovyScript, or "external" (references a script file, args in windowsCmdline/linuxCmdline)' +
       '\n- lineageId: Built-in (LogicMonitor) vs custom PropertySource' +
       '\n\n**Workflow:** Use "list\\_propertysources" to find propertySourceId, then use this tool to read the script and understand its logic. ' +
-      '\n\n**Related tools:** "list\\_propertysources" (find PropertySource), "execute\\_powershell\\_script"/"execute\\_groovy\\_script" (test the script logic against a collector/device).',
+      '\n\n**Related tools:** "list\\_propertysources" (find PropertySource), "create\\_propertysource", "update\\_propertysource", "delete\\_propertysource", "execute\\_powershell\\_script"/"execute\\_groovy\\_script" (test the script logic against a collector/device).',
     annotations: {
       title: 'Get PropertySource details',
       readOnlyHint: true,
@@ -4532,6 +4532,90 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
           description: 'The ID of the property source to retrieve',
         },
         ...fieldsSchema,
+      },
+      additionalProperties: false,
+      required: ['propertySourceId'],
+    },
+  },
+
+  {
+    name: 'create_propertysource',
+    description: 'Create a new PropertySource LogicModule in LogicMonitor (LM) monitoring. ' +
+      '\n\n**Returns:** The created PropertySource object, including its new "id". ' +
+      '\n\n**When to use:** Ship a script that sets resource properties other modules key off, without pasting it into the portal UI. ' +
+      '\n\n**How it works:** the script runs on the collector against every resource that matches "appliesTo" (on its schedule and when Active Discovery runs) and prints one "name=value" line per property; each becomes an auto property on the resource. ' +
+      '\n\n**Script storage:** both Groovy ("embed") and PowerShell ("powerShell") keep the script text in groovyScript; pass it as "script" and set "scriptType". The tool refuses a call with no script text and one that puts script text in a field the type does not read, because LogicMonitor would drop it. ' +
+      '\n\n**Testing:** run the script first with "execute\\_groovy\\_script" or "execute\\_powershell\\_script". Creating does not run it; wait for the next Active Discovery or schedule one with "schedule\\_resource\\_discovery", then read the property with "list\\_resource\\_properties". ' +
+      '\n\n**Related tools:** "get\\_propertysource" (model a new one on an existing one), "update\\_propertysource", "delete\\_propertysource".',
+    annotations: {
+      title: 'Create PropertySource',
+      readOnlyHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Internal name of the PropertySource (no spaces, e.g. "addProperties_MyApp")' },
+        description: { type: 'string', description: 'What the PropertySource does and which properties it sets' },
+        appliesTo: { type: 'string', description: 'AppliesTo expression selecting the resources it runs on (e.g. "isWindows() && system.categories !~ \"MyApp\"")' },
+        group: { type: 'string', description: 'PropertySource group name' },
+        technology: { type: 'string', description: 'Free-text notes on the monitored technology/setup requirements' },
+        tags: { type: 'string', description: 'Comma-separated tags' },
+        scriptType: { type: 'string', description: 'Script language: "embed" (Groovy, the default on create) or "powerShell" (any case is accepted). Both keep the script text in groovyScript; "script" fills it. "external" runs a script file on the collector (windowsScript/linuxScript and the cmdline fields).' },
+        script: { type: 'string', description: 'The script body, Groovy or PowerShell to match scriptType. It must print one name=value line per property to set (for example "wsfc.name=CL1"). Stored in groovyScript, which is where LogicMonitor keeps PowerShell too; a PowerShell script sent in windowsScript is moved there, and text for a field the script type does not read is refused instead of silently dropped.' },
+        windowsScript: { type: 'string', description: 'External script type only: the Windows script file name' },
+        linuxScript: { type: 'string', description: 'External script type only: the Linux script file name' },
+        windowsCmdline: { type: 'string', description: 'External script type only: Windows command line arguments' },
+        linuxCmdline: { type: 'string', description: 'External script type only: Linux command line arguments' },
+      },
+      additionalProperties: false,
+      required: ['name', 'appliesTo'],
+    },
+  },
+  {
+    name: 'update_propertysource',
+    description: 'Update an existing PropertySource in LogicMonitor (LM) monitoring. Partial update: only the fields you send change. ' +
+      '\n\n**Returns:** The updated PropertySource object. ' +
+      '\n\n**Script storage:** same as "create\\_propertysource": send the body in "script" (stored in groovyScript for both Groovy and PowerShell) and set "scriptType" only to switch language. Script text for a field the script type does not read is refused. ' +
+      '\n\n**Note:** a built-in (LogicMonitor-authored) PropertySource may be refused or reset by the portal; clone it under a new name with "create\\_propertysource" instead. ' +
+      '\n\n**Related tools:** "get\\_propertysource" (read the current definition first), "delete\\_propertysource".',
+    annotations: {
+      title: 'Update PropertySource',
+      readOnlyHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        propertySourceId: { type: 'number', description: 'The ID of the PropertySource to update' },
+        name: { type: 'string', description: 'Internal name of the PropertySource (no spaces, e.g. "addProperties_MyApp")' },
+        description: { type: 'string', description: 'What the PropertySource does and which properties it sets' },
+        appliesTo: { type: 'string', description: 'AppliesTo expression selecting the resources it runs on (e.g. "isWindows() && system.categories !~ \"MyApp\"")' },
+        group: { type: 'string', description: 'PropertySource group name' },
+        technology: { type: 'string', description: 'Free-text notes on the monitored technology/setup requirements' },
+        tags: { type: 'string', description: 'Comma-separated tags' },
+        scriptType: { type: 'string', description: 'Script language: "embed" (Groovy, the default on create) or "powerShell" (any case is accepted). Both keep the script text in groovyScript; "script" fills it. "external" runs a script file on the collector (windowsScript/linuxScript and the cmdline fields).' },
+        script: { type: 'string', description: 'The script body, Groovy or PowerShell to match scriptType. It must print one name=value line per property to set (for example "wsfc.name=CL1"). Stored in groovyScript, which is where LogicMonitor keeps PowerShell too; a PowerShell script sent in windowsScript is moved there, and text for a field the script type does not read is refused instead of silently dropped.' },
+        windowsScript: { type: 'string', description: 'External script type only: the Windows script file name' },
+        linuxScript: { type: 'string', description: 'External script type only: the Linux script file name' },
+        windowsCmdline: { type: 'string', description: 'External script type only: Windows command line arguments' },
+        linuxCmdline: { type: 'string', description: 'External script type only: Linux command line arguments' },
+      },
+      additionalProperties: false,
+      required: ['propertySourceId'],
+    },
+  },
+  {
+    name: 'delete_propertysource',
+    description: 'Delete a PropertySource LogicModule from LogicMonitor (LM) monitoring. ' +
+      '\n\n**⚠️ Warning:** The properties it set stay on resources until they are overwritten or removed, but nothing refreshes them any more, and any DataSource, dynamic group or alert rule that keys off them stops matching new resources. Check "get\\_propertysource" (and "find\\_resource\\_groups\\_by\\_applies\\_to" for the properties it sets) before deleting. ' +
+      '\n\n**Related tools:** "get\\_propertysource", "update\\_propertysource" (alternative: narrow appliesTo).',
+    annotations: {
+      title: 'Delete PropertySource',
+      readOnlyHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        propertySourceId: { type: 'number', description: 'The ID of the PropertySource to delete' },
       },
       additionalProperties: false,
       required: ['propertySourceId'],

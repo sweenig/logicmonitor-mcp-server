@@ -19,6 +19,7 @@ import { autoFormatFilter, escapeFilterValue, SEARCH_FIELDS } from '../utils/hel
 import { extractDataSourceScripts, extractConfigSourceScripts } from '../utils/helpers/logicmodule-scripts.js';
 import { toEpochSeconds, toEpochMillis } from '../utils/helpers/epoch.js';
 import { curateDataSource, compactDataPoint } from '../utils/helpers/datasource-view.js';
+import { buildPropertySourceBody } from '../utils/helpers/propertysource-payload.js';
 import { normalizeCollectorAttribute, normalizeAutoDiscoveryConfig, mergeAutoDiscoveryConfig, mergeCollectorAttribute, isPowerShellType, fillDatapointsFromSaved, mergeDatapointPatch, findDroppedDatapoints, findDroppedConfigChecks } from '../utils/helpers/datasource-payload.js';
 import { parseDiscoveryOutput, evaluateDatapoints, stripReturnHeader, datapointWarnings, describeScriptRun } from '../utils/helpers/datasource-test.js';
 import { buildGraphBody } from '../utils/helpers/datasource-graph.js';
@@ -2319,6 +2320,17 @@ export class LogicMonitorHandlers {
           return await this.client.getPropertySource(args.propertySourceId, {
             fields: args.fields,
           });
+
+        case 'create_propertysource':
+          return await this.client.createPropertySource(buildPropertySourceBody(args, true));
+
+        case 'update_propertysource': {
+          const { propertySourceId, ...fields } = args;
+          return await this.client.updatePropertySource(propertySourceId, buildPropertySourceBody(fields, false));
+        }
+
+        case 'delete_propertysource':
+          return await this.client.deletePropertySource(args.propertySourceId);
 
         // Device Properties
         case 'list_resource_properties': {

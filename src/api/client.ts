@@ -1411,6 +1411,18 @@ export class LogicMonitorClient {
     return this.request<LMResponse<any>>('GET', `/setting/propertyrules/${propertySourceId}`, undefined, params);
   }
 
+  async createPropertySource(propertySource: any) {
+    return this.request<LMResponse<any>>('POST', '/setting/propertyrules', propertySource);
+  }
+
+  async updatePropertySource(propertySourceId: number, propertySource: any) {
+    return this.request<LMResponse<any>>('PATCH', `/setting/propertyrules/${propertySourceId}`, propertySource);
+  }
+
+  async deletePropertySource(propertySourceId: number) {
+    return this.request<LMResponse<any>>('DELETE', `/setting/propertyrules/${propertySourceId}`);
+  }
+
   // Device Properties
   async listDeviceProperties(deviceId: number, params?: {
     size?: number;

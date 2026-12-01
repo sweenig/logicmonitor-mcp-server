@@ -113,6 +113,9 @@ describe('LogicMonitorHandlers', () => {
       createConfigSource: jest.fn(),
       updateConfigSource: jest.fn(),
       deleteConfigSource: jest.fn(),
+      createPropertySource: jest.fn(),
+      updatePropertySource: jest.fn(),
+      deletePropertySource: jest.fn(),
       listPropertySources: jest.fn(),
       getPropertySource: jest.fn(),
       listDeviceProperties: jest.fn(),
@@ -4210,6 +4213,76 @@ describe('LogicMonitorHandlers', () => {
       });
 
       expect(result).toEqual(mockPropertySource);
+    });
+
+    describe('create_propertysource', () => {
+      it('stores a Groovy script in groovyScript with scriptType embed and empty unused fields', async () => {
+        mockClient.createPropertySource.mockResolvedValue({ id: 9 });
+        const result = await handlers.handleToolCall('create_propertysource', {
+          name: 'addProps_X', appliesTo: 'isWindows()', script: 'println "a.b=1"',
+        });
+        expect(mockClient.createPropertySource).toHaveBeenCalledWith({
+          name: 'addProps_X', appliesTo: 'isWindows()', scriptType: 'embed', groovyScript: 'println "a.b=1"',
+          windowsScript: '', linuxScript: '', windowsCmdline: '', linuxCmdline: '',
+        });
+        expect(result).toEqual({ id: 9 });
+      });
+
+      it('spells PowerShell as powerShell and moves windowsScript into groovyScript', async () => {
+        mockClient.createPropertySource.mockResolvedValue({ id: 10 });
+        await handlers.handleToolCall('create_propertysource', {
+          name: 'ps', appliesTo: 'true()', scriptType: 'powershell', windowsScript: 'Write-Host "a=1"',
+        });
+        expect(mockClient.createPropertySource).toHaveBeenCalledWith(expect.objectContaining({
+          scriptType: 'powerShell', groovyScript: 'Write-Host "a=1"', windowsScript: '',
+        }));
+      });
+
+      it('refuses a PowerShell script sent in both script and windowsScript', async () => {
+        await expect(handlers.handleToolCall('create_propertysource', {
+          name: 'ps', appliesTo: 'true()', scriptType: 'powerShell', script: 'a', windowsScript: 'b',
+        })).rejects.toThrow('both');
+        expect(mockClient.createPropertySource).not.toHaveBeenCalled();
+      });
+
+      it('refuses a missing script and script text a Groovy type would drop', async () => {
+        await expect(handlers.handleToolCall('create_propertysource', { name: 'x', appliesTo: 'true()' }))
+          .rejects.toThrow('needs its script text');
+        await expect(handlers.handleToolCall('create_propertysource', {
+          name: 'x', appliesTo: 'true()', script: 'a', windowsScript: 'b',
+        })).rejects.toThrow('only read by the external script type');
+        expect(mockClient.createPropertySource).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('update_propertysource', () => {
+      it('sends only the given fields, with script as groovyScript and no id in the body', async () => {
+        mockClient.updatePropertySource.mockResolvedValue({ id: 9 });
+        await handlers.handleToolCall('update_propertysource', { propertySourceId: 9, appliesTo: 'false()', script: 'new' });
+        expect(mockClient.updatePropertySource).toHaveBeenCalledWith(9, { appliesTo: 'false()', groovyScript: 'new' });
+      });
+
+      it('sends an empty body when only the id is given', async () => {
+        mockClient.updatePropertySource.mockResolvedValue({ id: 9 });
+        await handlers.handleToolCall('update_propertysource', { propertySourceId: 9 });
+        expect(mockClient.updatePropertySource).toHaveBeenCalledWith(9, {});
+      });
+
+      it('normalizes a PowerShell scriptType on update', async () => {
+        mockClient.updatePropertySource.mockResolvedValue({ id: 9 });
+        await handlers.handleToolCall('update_propertysource', { propertySourceId: 9, scriptType: 'POWERSHELL', script: 'x' });
+        expect(mockClient.updatePropertySource).toHaveBeenCalledWith(9, { scriptType: 'powerShell', groovyScript: 'x' });
+      });
+    });
+
+    describe('delete_propertysource', () => {
+      it('deletes by id and propagates API errors', async () => {
+        mockClient.deletePropertySource.mockResolvedValue({});
+        expect(await handlers.handleToolCall('delete_propertysource', { propertySourceId: 9 })).toEqual({});
+        expect(mockClient.deletePropertySource).toHaveBeenCalledWith(9);
+        mockClient.deletePropertySource.mockRejectedValue(new Error('404 Not Found'));
+        await expect(handlers.handleToolCall('delete_propertysource', { propertySourceId: 1 })).rejects.toThrow('404');
+      });
     });
   });
 
