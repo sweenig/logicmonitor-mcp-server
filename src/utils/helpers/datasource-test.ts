@@ -60,8 +60,10 @@ function asValue(text: string): number | string {
 
 /**
  * The script's return value from the debug console's "returns N" header, if the output has one. It is
- * the value of the script's last statement, not an exit code: "return 1" and a final "def x = 5" report
- * "returns 1" and "returns 5" with no failure (checked on a collector).
+ * the value of the script's last statement: "return 1" and a final "def x = 5" report "returns 1" and
+ * "returns 5" with no failure (checked on a collector). It is also the value the collector records in an
+ * exitCode datapoint (checked live: return 3 gave ExitCode 3, return 0 gave 0), so by itself a non-zero
+ * value says the script ended that way, not that it failed.
  */
 export function returnValueOf(output: string): number | undefined {
   const match = /^\s*returns\s+(-?\d+)/i.exec(output ?? '');
@@ -108,11 +110,21 @@ function nameValueLines(output: string): Map<string, string> {
  * Apply each datapoint's post-processor to collection output. `wildvalue` is set for one instance of a
  * batchscript DataSource, where ##WILDVALUE## in a postProcessorParam stands for it.
  */
-export function evaluateDatapoints(dataPoints: any[], output: string, wildvalue?: string): DatapointResult[] {
+export function evaluateDatapoints(dataPoints: any[], output: string, wildvalue?: string, returnValue?: number): DatapointResult[] {
   const lines = nameValueLines(output);
   return (dataPoints ?? []).map((dp: any): DatapointResult => {
     const name = String(dp?.name);
     const method = dp?.postProcessorMethod ?? '';
+    // Datapoints the collector fills itself, not parsed from the output (verified live: the script's own
+    // return value is the exit code, and responseTime is the whole script's run time in milliseconds)
+    if (dp?.rawDataFieldName === 'exitCode') {
+      return returnValue !== undefined
+        ? { name, value: returnValue }
+        : { name, note: 'exit code: the collector did not report a return value for this run; check this datapoint on a real resource' };
+    }
+    if (dp?.rawDataFieldName === 'responseTime') {
+      return { name, note: 'response time is not simulated: on the collector it is the run time of the whole script in milliseconds; check this datapoint on a real resource' };
+    }
     if (method === 'namevalue') {
       const param = String(dp.postProcessorParam ?? '');
       const key = wildvalue === undefined ? param : param.split('##WILDVALUE##').join(wildvalue);
