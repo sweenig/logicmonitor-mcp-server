@@ -47,6 +47,9 @@ const DEFAULT_ALERT_FIELDS = [
   'alertValue', 'threshold', 'resourceId', 'resourceTemplateName',
 ];
 
+// Collector reads leave these large config blobs out unless includeConfigs is set or "fields" is given.
+const COLLECTOR_CONFIG_EXCLUSION = '!collectorConf,wrapperConf,watchdogConf,sbproxyConf,websiteConf,predefinedConfig';
+
 const DEFAULT_COLLECTOR_FIELDS = [
   'id', 'description', 'hostname', 'platform', 'status', 'isDown', 'build',
   'numberOfHosts', 'numberOfInstances', 'collectorGroupName', 'collectorDeviceId',
@@ -1223,15 +1226,16 @@ export class LogicMonitorHandlers {
 
         // Collectors
         case 'list_collectors': {
+          const includeConfigs = isTrue(args.includeConfigs);
           const result = await this.client.listCollectors({
             size: args.size,
             offset: args.offset,
             filter: args.filter,
-            fields: args.fields,
+            fields: args.fields ?? (includeConfigs ? undefined : COLLECTOR_CONFIG_EXCLUSION),
             autoPaginate: args.autoPaginate,
           });
 
-          if (args.fields) {
+          if (args.fields || includeConfigs) {
             return result;
           }
 
@@ -1245,7 +1249,7 @@ export class LogicMonitorHandlers {
 
         case 'get_collector':
           return await this.client.getCollector(args.collectorId, {
-            fields: args.fields,
+            fields: args.fields ?? (isTrue(args.includeConfigs) ? undefined : COLLECTOR_CONFIG_EXCLUSION),
           });
 
         case 'update_collector': {
