@@ -14,6 +14,19 @@ import { InvalidArgumentError } from '../core/error-handler.js';
 
 const SCRIPT_METHODS = new Set(['script', 'batchscript']);
 const EMPTY_SCRIPT_FIELDS = ['linuxCmdline', 'linuxScript', 'windowsCmdline', 'windowsScript'];
+const EMPTY_DISCOVERY_SCRIPT_FIELDS = ['winScript', 'winCmdline', 'linuxScript', 'linuxCmdline'];
+
+/** LogicMonitor's spelling of the PowerShell script type (collectorAttribute.scriptType and autoDiscoveryConfig.method.type). */
+export const POWERSHELL_TYPE = 'powerShell';
+
+/** True when a scriptType / method type value names PowerShell, in any case. */
+export function isPowerShellType(value: unknown): boolean {
+  return typeof value === 'string' && value.toLowerCase() === 'powershell';
+}
+
+function hasText(value: unknown): boolean {
+  return typeof value === 'string' && value !== '';
+}
 
 function asObject(value: unknown, field: string): Record<string, any> {
   const parsed = parseJsonObject(value);
@@ -23,10 +36,25 @@ function asObject(value: unknown, field: string): Record<string, any> {
   return { ...(parsed as Record<string, any>) };
 }
 
-/** collectorAttribute with "name" defaulted from collectMethod and, for script methods on create, the unused script fields set to "". */
+/**
+ * collectorAttribute with "name" defaulted from collectMethod and, for script methods on create, the unused
+ * script fields set to "". PowerShell: the portal keeps the script text in groovyScript with scriptType
+ * "powerShell" (capital S) and leaves windowsScript empty, so scriptType is spelled that way and a script
+ * given in windowsScript is moved to groovyScript (it would otherwise not run as PowerShell).
+ */
 export function normalizeCollectorAttribute(attribute: unknown, collectMethod: unknown, forCreate: boolean): unknown {
   if (attribute === undefined) return attribute;
   const result = asObject(attribute, 'collectorAttribute');
+  if (isPowerShellType(result.scriptType)) {
+    result.scriptType = POWERSHELL_TYPE;
+    if (hasText(result.windowsScript)) {
+      if (hasText(result.groovyScript)) {
+        throw new InvalidArgumentError('collectorAttribute has a PowerShell script in both groovyScript and windowsScript; LogicMonitor stores PowerShell in groovyScript (scriptType "powerShell"), so send it there only');
+      }
+      result.groovyScript = result.windowsScript;
+      result.windowsScript = '';
+    }
+  }
   if (result.name === undefined && typeof collectMethod === 'string' && collectMethod !== '') {
     result.name = collectMethod;
   }
@@ -56,7 +84,23 @@ export function normalizeAutoDiscoveryConfig(config: unknown, forCreate: boolean
 
   if (result.method !== undefined && result.method !== null) {
     const method = asObject(result.method, 'autoDiscoveryConfig.method');
-    const hasScript = typeof method.groovyScript === 'string' && method.groovyScript !== '';
+    if (isPowerShellType(method.type)) method.type = POWERSHELL_TYPE;
+    if (hasText(method.winScript)) {
+      // PowerShell Active Discovery is stored in groovyScript with type "powerShell"; winScript is dropped by LogicMonitor
+      if (hasText(method.groovyScript)) {
+        throw new InvalidArgumentError('autoDiscoveryConfig.method has both groovyScript and winScript; LogicMonitor stores a PowerShell discovery script in groovyScript (type "powerShell"), so send it there only');
+      }
+      if (method.type !== undefined && method.type !== POWERSHELL_TYPE) {
+        throw new InvalidArgumentError(`autoDiscoveryConfig.method.winScript cannot be stored with type "${String(method.type)}"; put a PowerShell script in groovyScript with type "powerShell"`);
+      }
+      method.groovyScript = method.winScript;
+      method.winScript = '';
+      method.type = POWERSHELL_TYPE;
+    }
+    for (const field of EMPTY_DISCOVERY_SCRIPT_FIELDS) {
+      if (method[field] === null) method[field] = '';
+    }
+    const hasScript = hasText(method.groovyScript);
     if (method.name === undefined && hasScript) method.name = 'ad_script';
     if (method.name === 'ad_script' && method.type === undefined && hasScript) method.type = 'embeded';
     result.method = method;
@@ -64,6 +108,20 @@ export function normalizeAutoDiscoveryConfig(config: unknown, forCreate: boolean
 
   if (result.filters === undefined && forCreate) result.filters = [];
   return result;
+}
+
+/**
+ * LogicMonitor answers 400 "Invalid type" to a collectorAttribute that lacks its name, and the other
+ * script fields are replaced too, so changing one field (the scriptType, say) used to mean resending the
+ * whole object. Complete a partial collectorAttribute from the saved one: every field the caller leaves
+ * out is copied from it, and what the caller sends wins. A different "name" is a different collection
+ * method and is not merged.
+ */
+export function mergeCollectorAttribute(sent: Record<string, any>, saved: unknown): Record<string, any> {
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return sent;
+  const current = saved as Record<string, any>;
+  if (sent.name !== undefined && current.name !== undefined && sent.name !== current.name) return sent;
+  return { ...current, ...sent };
 }
 
 /**

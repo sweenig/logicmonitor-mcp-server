@@ -13,10 +13,13 @@
  * already know about.
  */
 
+import { isPowerShellType } from './datasource-payload.js';
+
+/** LogicMonitor keeps PowerShell source in the groovyScript field; the script type says which language it is. */
 export interface ExtractedScript {
   location: string;
   field: string;
-  language: 'groovy' | 'windows' | 'linux' | 'expression';
+  language: 'groovy' | 'powershell' | 'windows' | 'linux' | 'expression';
   scriptType?: string;
   cmdline?: string;
   content: string;
@@ -47,14 +50,14 @@ function pushIfPresent(
 function extractCollectorAttributeScripts(scripts: ExtractedScript[], attr: any): void {
   if (!attr) return;
   const scriptType = typeof attr.scriptType === 'string' ? attr.scriptType : undefined;
-  pushIfPresent(scripts, attr, 'collectorAttribute (collection method)', 'groovyScript', 'groovy', undefined, scriptType);
+  pushIfPresent(scripts, attr, 'collectorAttribute (collection method)', 'groovyScript', isPowerShellType(scriptType) ? 'powershell' : 'groovy', undefined, scriptType);
   pushIfPresent(scripts, attr, 'collectorAttribute (collection method)', 'windowsScript', 'windows', 'windowsCmdline', scriptType);
   pushIfPresent(scripts, attr, 'collectorAttribute (collection method)', 'linuxScript', 'linux', 'linuxCmdline', scriptType);
 }
 
 function extractDiscoveryMethodScripts(scripts: ExtractedScript[], method: any, location: string): void {
   if (!method) return;
-  pushIfPresent(scripts, method, location, 'groovyScript', 'groovy');
+  pushIfPresent(scripts, method, location, 'groovyScript', isPowerShellType(method.type) ? 'powershell' : 'groovy', undefined, isPowerShellType(method.type) ? method.type : undefined);
   pushIfPresent(scripts, method, location, 'winScript', 'windows', 'winCmdline');
   pushIfPresent(scripts, method, location, 'linuxScript', 'linux', 'linuxCmdline');
 }

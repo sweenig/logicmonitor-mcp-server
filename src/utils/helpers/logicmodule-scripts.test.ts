@@ -142,6 +142,27 @@ describe('extractDataSourceScripts', () => {
   });
 });
 
+describe('extractDataSourceScripts with PowerShell', () => {
+  it('labels groovyScript as powershell when the scriptType / method type says so', () => {
+    const scripts = extractDataSourceScripts({
+      collectorAttribute: { scriptType: 'powerShell', groovyScript: 'Write-Output "a=1"', windowsScript: '' },
+      autoDiscoveryConfig: { method: { name: 'ad_script', type: 'powerShell', groovyScript: 'Write-Output "x##y"' } },
+    });
+    expect(scripts).toEqual([
+      { location: 'collectorAttribute (collection method)', field: 'groovyScript', language: 'powershell', scriptType: 'powerShell', content: 'Write-Output "a=1"' },
+      { location: 'autoDiscoveryConfig.method (discovery method)', field: 'groovyScript', language: 'powershell', scriptType: 'powerShell', content: 'Write-Output "x##y"' },
+    ]);
+  });
+
+  it('keeps groovy for the embed / embeded types', () => {
+    const scripts = extractDataSourceScripts({
+      collectorAttribute: { scriptType: 'embed', groovyScript: 'println 1' },
+      autoDiscoveryConfig: { method: { type: 'embeded', groovyScript: 'println 2' } },
+    });
+    expect(scripts.map(x => x.language)).toEqual(['groovy', 'groovy']);
+  });
+});
+
 describe('extractConfigSourceScripts', () => {
   it('extracts collection and discovery scripts and ignores datapoint/ERI fields', () => {
     const scripts = extractConfigSourceScripts({

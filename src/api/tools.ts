@@ -7,6 +7,8 @@
 
 import { ALERT_INTERVAL_RULE } from '../utils/helpers/alert-intervals.js';
 import { ALERT_THRESHOLDS_RULE } from '../utils/helpers/alert-thresholds.js';
+
+const STATUS_DISPLAY_NAMES_RULE = 'statusDisplayNames (words shown for a value in alerts and widgets) is a list of {operator, metricValue, statusDisplayName}: operator is one of EQ, NEQ, GT, GE, LT, LE (GTE and LTE are also accepted), metricValue is a STRING such as "0", statusDisplayName is the text, for example [{operator:"EQ", metricValue:"0", statusDisplayName:"OK"}, {operator:"GT", metricValue:"0", statusDisplayName:"Problem"}]. A shorthand such as "= 0" is not accepted; a missing key is answered with "statusDisplayName can\'t be null", "Metric Value cannot be empty" or "Invalid Operator".';
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { isConciseResultTool } from '../utils/helpers/write-result.js';
 
@@ -1358,7 +1360,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n\n**Why:** "execute\\_groovy\\_script" with hostId tests a script you paste in; this tests the DataSource as saved, so the build/test/fix loop ("update\\_datasource", then this tool) needs no hand-copied scripts. ' +
       '\n\n**Collector:** uses collectorId if given, else the resource\'s preferredCollectorId; fails clearly if that collector is down. ' +
       '\n\n**Returns:** { collectorId, discovery: {output, instances}, collection: {output}, results: [{instance, datapoints: [{name, value | note}]}] }. Output lines may be "id.datapoint=value" or "id.datapoint: value" (the collector accepts both). **Size:** compact by default (a 46-instance DataSource used to return about 230,000 characters): the first "maxInstances" (default 5) instances in full, a count of the rest, "instancesWithMissingValues", and each script\'s raw output cut to 2,000 characters; truncated:true and truncationNote say what was left out. Pass verbose:true for everything. A datapoint with a note had no matching output line, or uses a post-processor that is not simulated (only namevalue and "none" are). "warnings" lists datapoints saved without a rawDataFieldName: this test still shows their values, but on the collector they are reported as "uses an unknown raw datapoint" and collect nothing. discovery and collection also carry returnValue (the script\'s own return value, from the console\'s "returns N" header: it is NOT an exit code, so "return 1" or a script that ends in an expression such as "def x = 5" is not a failure) and error when the collector returns any; the console\'s "returns N" and "output:" label lines are removed from the displayed output; the collector returns no stderr, so a script that fails silently shows only as empty output, and then "warnings" says that script printed nothing. If a stage is still running the result has pending: true and a sessionId for "get\\_debug\\_command\\_result". ' +
-      '\n\n**Supports:** collectMethod "script" (single instance) and "batchscript" with an embedded Groovy script. Other methods are rejected with an explanation. ' +
+      '\n\n**Supports:** collectMethod "script" (single instance) and "batchscript" with an embedded Groovy script. Other methods are rejected with an explanation. **PowerShell DataSources cannot be tested with this tool**: the collector\'s !posh command runs a script file on the collector host, not script text, so a DataSource whose scriptType/type is powerShell is rejected. To test one, save the script as a .ps1 on a Windows collector and run it with "execute\\_powershell\\_script" (scriptPath, hostId), or apply the DataSource to a test resource and read the values back with "get\\_resource\\_instance\\_data". ' +
       '\n\n**⚠️ Safety warning:** runs the DataSource\'s script on the collector with its privileges (same as "execute\\_groovy\\_script"). Nothing is saved to LogicMonitor. ' +
       '\n\n**Related tools:** "get\\_datasource\\_scripts", "update\\_datasource", "execute\\_groovy\\_script". Building a DataSource: MCP resource "lm://knowledge/script-datasource".',
     annotations: {
@@ -1500,7 +1502,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
   {
     name: 'get_datasource_scripts',
     description: 'Extract every embedded script from a LogicMonitor (LM) DataSource definition, across all the places a script can live in that definition (collection method, discovery method, ERI discovery, per-datapoint post-processors), instead of hunting through the full nested object returned by "get\\_datasource". ' +
-      '\n\n**Returns:** `{dataSourceId, scripts: [{location, field, language, scriptType?, cmdline?, content}]}` - one entry per non-empty script found. "language" is one of groovy/windows/linux/expression. Empty array if the DataSource has no script-based collection/discovery method and no groovy/complex post-processors. ' +
+      '\n\n**Returns:** `{dataSourceId, scripts: [{location, field, language, scriptType?, cmdline?, content}]}` - one entry per non-empty script found. "language" is one of groovy/powershell/windows/linux/expression ("powershell" when the scriptType/type is powerShell; LogicMonitor keeps PowerShell source in the groovyScript field). Empty array if the DataSource has no script-based collection/discovery method and no groovy/complex post-processors. ' +
       '\n\n**When to use:** ' +
       '\n- Before debugging or modifying a DataSource\'s script, to see exactly what script(s) it contains without manually parsing collectorAttribute/autoDiscoveryConfig/dataPoints' +
       '\n- To pull a script out for testing via "execute\\_groovy\\_script" / "execute\\_powershell\\_script"' +
@@ -1827,7 +1829,8 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n\n**Returns:** The created DataSource object, including its new "id". ' +
       '\n\n**When to use:** ' +
       '\n- Define a new monitoring template programmatically (e.g. generated from a discovered API, or migrated from another system) ' +
-      '\n\n**Note on collectorAttribute/autoDiscoveryConfig shape:** these are polymorphic - their exact fields depend on "collectMethod"/the discovery method name (e.g. a script-based DataSource sets collectMethod:"script" and collectorAttribute.groovyScript/windowsScript/linuxScript; an SNMP one sets collectMethod:"snmp" and different fields). For script/batchscript DataSources the tool fills in what LogicMonitor requires: collectorAttribute.name defaults to collectMethod and the unused linuxCmdline/linuxScript/windowsCmdline/windowsScript default to ""; in autoDiscoveryConfig, instanceAutoGroupMethodParams null/missing becomes "", a method that only has groovyScript gets name "ad_script" and type "embeded" (LogicMonitor\'s spelling), and filters defaults to []. Anything else is passed through as given. ' +
+      '\n\n**Note on collectorAttribute/autoDiscoveryConfig shape:** these are polymorphic - their exact fields depend on "collectMethod"/the discovery method name (e.g. a script-based DataSource sets collectMethod:"script" and collectorAttribute.groovyScript/windowsScript/linuxScript; an SNMP one sets collectMethod:"snmp" and different fields). For script/batchscript DataSources the tool fills in what LogicMonitor requires: collectorAttribute.name defaults to collectMethod and the unused linuxCmdline/linuxScript/windowsCmdline/windowsScript default to ""; in autoDiscoveryConfig, instanceAutoGroupMethodParams null/missing becomes "", a method that only has groovyScript gets name "ad_script" and type "embeded" (LogicMonitor\'s spelling), null winScript/winCmdline/linuxScript/linuxCmdline become "", and filters defaults to []. Anything else is passed through as given. ' +
+      '\n\n**PowerShell DataSources:** LogicMonitor keeps PowerShell source in groovyScript, not windowsScript/winScript. Collection: collectorAttribute:{scriptType:"powerShell", groovyScript:"<PowerShell>"}. Active Discovery: autoDiscoveryConfig.method:{name:"ad_script", type:"powerShell", groovyScript:"<PowerShell printing wildvalue##wildalias lines>"}. scriptType/type is matched case-insensitively and written as "powerShell"; a script sent in windowsScript (collection) or winScript (discovery) is moved to groovyScript, and a call that sends the script in both fields is rejected. "get\\_datasource\\_scripts" reports such a script as language "powershell". "test\\_datasource" cannot run these: see its description. ' +
       '\n\n**Minimal examples (no need to dump an existing DataSource):** ' +
       '\n- Single instance: collectMethod:"script", collectorAttribute:{scriptType:"embed", groovyScript:"println \'metric=42\'"}, dataPoints:[{name:"metric", type:2, dataType:7, postProcessorMethod:"namevalue", postProcessorParam:"metric", rawDataFieldName:"output", alertExpr:"> 90 95 98"}]. ' +
       '\n- Multi instance: collectMethod:"batchscript", enableAutoDiscovery:true, collectorAttribute as above printing "<wildvalue>.<metric>=<value>" lines, autoDiscoveryConfig:{method:{groovyScript:"println \'id1##name1##desc####\'"}}, datapoints with postProcessorParam:"##WILDVALUE##.metric". ' +
@@ -1881,11 +1884,11 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
         },
         collectorAttribute: {
           type: 'object',
-          description: 'Collector attribute object - shape depends on collectMethod. For collectMethod:"script"/"batchscript", include groovyScript and/or windowsScript+windowsCmdline and/or linuxScript+linuxCmdline, and scriptType ("embed"|"file"|"powershell"). See "get_datasource" on an existing DataSource with the same collectMethod for the exact shape.',
+          description: 'Collector attribute object - shape depends on collectMethod. For collectMethod:"script"/"batchscript", include groovyScript and/or linuxScript+linuxCmdline, and scriptType ("embed" = Groovy in groovyScript, "file", or "powerShell" = PowerShell in groovyScript; windowsScript is not used for PowerShell, a script sent there with scriptType powerShell is moved to groovyScript). See "get_datasource" on an existing DataSource with the same collectMethod for the exact shape.',
         },
         dataPoints: {
           type: 'array',
-          description: 'Array of datapoint definitions (metrics collected). See an existing DataSource via "get_datasource" for the shape. A datapoint may carry alertThresholds (+ timezone) instead of a hand-written alertExpr. ' + ALERT_THRESHOLDS_RULE,
+          description: 'Array of datapoint definitions (metrics collected). See an existing DataSource via "get_datasource" for the shape. A datapoint may carry alertThresholds (+ timezone) instead of a hand-written alertExpr. ' + ALERT_THRESHOLDS_RULE + ' ' + STATUS_DISPLAY_NAMES_RULE,
         },
         hasMultiInstances: {
           type: 'boolean',
@@ -1901,7 +1904,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
         },
         autoDiscoveryConfig: {
           type: 'object',
-          description: 'Auto-discovery configuration, including "method" (shape depends on the discovery method name, e.g. ad_script uses groovyScript/winScript+winCmdline/linuxScript+linuxCmdline).',
+          description: 'Auto-discovery configuration, including "method" (shape depends on the discovery method name, e.g. ad_script uses groovyScript with type "embeded" for Groovy, or groovyScript with type "powerShell" for PowerShell; a script sent in winScript is moved to groovyScript with type powerShell).',
         },
         enableEriDiscovery: {
           type: 'boolean',
@@ -1955,11 +1958,11 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
         collectInterval: { type: 'number', description: 'Collection interval in seconds' },
         collectorAttribute: {
           type: 'object',
-          description: 'Collector attribute object - shape depends on collectMethod. See "get_datasource" for the current shape before modifying.',
+          description: 'Collector attribute object - shape depends on collectMethod. A partial object is completed from the saved one (fields you leave out keep their saved values; a different "name" replaces it). PowerShell: scriptType "powerShell" with the script in groovyScript (a script sent in windowsScript is moved there). See "get_datasource" for the current shape before modifying.',
         },
         dataPoints: {
           type: 'array',
-          description: 'The COMPLETE list of datapoints: every datapoint the DataSource should have, each existing one with its "id" (an id alone keeps it unchanged). This replaces the list: a saved datapoint that is left out is deleted together with all of its history, so the update is refused if it would drop any (see allowDatapointRemoval). See "get_datasource" (datapointsOnly:true) for the ids and shape. A datapoint without an "id" is created as new. Per datapoint, alertTransitionInterval and alertClearTransitionInterval count poll cycles: 0 = alert at the first violating poll, N = N further cycles (N+1 consecutive polls, N x collectInterval); to alert on any occurrence use 0 (see the tool description). A datapoint may carry alertThresholds (+ timezone) instead of a hand-written alertExpr. ' + ALERT_THRESHOLDS_RULE + '',
+          description: 'The COMPLETE list of datapoints: every datapoint the DataSource should have, each existing one with its "id" (an id alone keeps it unchanged). This replaces the list: a saved datapoint that is left out is deleted together with all of its history, so the update is refused if it would drop any (see allowDatapointRemoval). See "get_datasource" (datapointsOnly:true) for the ids and shape. A datapoint without an "id" is created as new. Per datapoint, alertTransitionInterval and alertClearTransitionInterval count poll cycles: 0 = alert at the first violating poll, N = N further cycles (N+1 consecutive polls, N x collectInterval); to alert on any occurrence use 0 (see the tool description). A datapoint may carry alertThresholds (+ timezone) instead of a hand-written alertExpr. ' + ALERT_THRESHOLDS_RULE + ' ' + STATUS_DISPLAY_NAMES_RULE,
         },
         patchDataPoints: {
           type: 'boolean',
@@ -1980,7 +1983,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
         enableAutoDiscovery: { type: 'boolean', description: 'Whether this DataSource uses Active Discovery' },
         autoDiscoveryConfig: {
           type: 'object',
-          description: 'Auto-discovery configuration. You may send only the parts you change (for example {filters:[...]} or {scheduleInterval:30}): every top-level field you leave out, and every field of method you leave out, is filled in from the saved config, so the saved script is kept. "filters" is a list and replaces the saved one (send [] to remove all). See "get_datasource" for the shape.',
+          description: 'Auto-discovery configuration. You may send only the parts you change (for example {filters:[...]} or {scheduleInterval:30}): every top-level field you leave out, and every field of method you leave out, is filled in from the saved config, so the saved script is kept (PowerShell: method type "powerShell" with the script in groovyScript). "filters" is a list and replaces the saved one (send [] to remove all). See "get_datasource" for the shape.',
         },
         enableEriDiscovery: { type: 'boolean', description: 'Whether this DataSource uses ERI discovery' },
         eriDiscoveryConfig: {

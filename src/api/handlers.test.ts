@@ -1762,6 +1762,72 @@ describe('LogicMonitorHandlers', () => {
       });
     });
 
+    describe('PowerShell DataSources', () => {
+      it('create stores a PowerShell collection and discovery script the way the portal does', async () => {
+        mockClient.createDataSource.mockResolvedValue({ id: 7 });
+        await handlers.handleToolCall('create_datasource', {
+          name: 'P', displayName: 'P', collectMethod: 'batchscript', collectInterval: 300,
+          collectorAttribute: { scriptType: 'powershell', windowsScript: 'Write-Output "a.x=1"' },
+          enableAutoDiscovery: true,
+          autoDiscoveryConfig: { method: { winScript: 'Write-Output "a##a"', winCmdline: null, linuxScript: null, linuxCmdline: null } },
+        });
+        const body = mockClient.createDataSource.mock.calls.at(-1)![0];
+        expect(body.collectorAttribute).toMatchObject({ name: 'batchscript', scriptType: 'powerShell', groovyScript: 'Write-Output "a.x=1"', windowsScript: '' });
+        expect(body.autoDiscoveryConfig.method).toEqual({
+          name: 'ad_script', type: 'powerShell', groovyScript: 'Write-Output "a##a"',
+          winScript: '', winCmdline: '', linuxScript: '', linuxCmdline: '',
+        });
+      });
+
+      it('create rejects a script that would be dropped instead of sending it', async () => {
+        await expect(handlers.handleToolCall('create_datasource', {
+          name: 'P', displayName: 'P', collectMethod: 'script', collectInterval: 300,
+          collectorAttribute: { scriptType: 'powerShell', groovyScript: 'a', windowsScript: 'b' },
+        })).rejects.toThrow(/both groovyScript and windowsScript/);
+        expect(mockClient.createDataSource).not.toHaveBeenCalled();
+      });
+
+      it('update completes a partial collectorAttribute from the saved one', async () => {
+        const saved = { name: 'script', groovyScript: 'old', scriptType: 'embed', windowsScript: '', windowsCmdline: '', linuxScript: '', linuxCmdline: '', properties: null, manualConnections: null };
+        mockClient.getDataSource.mockResolvedValue({ collectorAttribute: saved } as any);
+        mockClient.updateDataSource.mockResolvedValue({ id: 7 });
+        await handlers.handleToolCall('update_datasource', {
+          dataSourceId: 7, collectorAttribute: { scriptType: 'powershell', windowsScript: 'Write-Output 1' },
+        });
+        expect(mockClient.getDataSource).toHaveBeenCalledWith(7, { fields: 'collectorAttribute' });
+        expect(mockClient.updateDataSource).toHaveBeenCalledWith(7, {
+          collectorAttribute: { ...saved, scriptType: 'powerShell', groovyScript: 'Write-Output 1', windowsScript: '' },
+        });
+      });
+
+      it('update is refused when the saved collectorAttribute cannot be read', async () => {
+        mockClient.getDataSource.mockRejectedValue(new Error('boom'));
+        await expect(handlers.handleToolCall('update_datasource', {
+          dataSourceId: 7, collectorAttribute: { groovyScript: 'x' },
+        })).rejects.toThrow(/Could not read the saved collectorAttribute/);
+        expect(mockClient.updateDataSource).not.toHaveBeenCalled();
+      });
+
+      it('get_datasource_scripts reports the language as powershell', async () => {
+        mockClient.getDataSource.mockResolvedValue({
+          collectorAttribute: { scriptType: 'powerShell', groovyScript: 'Write-Output 1' },
+        } as any);
+        const result: any = await handlers.handleToolCall('get_datasource_scripts', { dataSourceId: 7 });
+        expect(result.scripts[0]).toMatchObject({ field: 'groovyScript', language: 'powershell', scriptType: 'powerShell' });
+      });
+
+      it('test_datasource says it cannot run PowerShell and how to test instead', async () => {
+        mockClient.getDevice.mockResolvedValue({ id: 9, preferredCollectorId: 3 } as any);
+        mockClient.getCollector.mockResolvedValue({ id: 3, isDown: false } as any);
+        mockClient.getDataSource.mockResolvedValue({
+          collectMethod: 'script', collectorAttribute: { scriptType: 'powerShell', groovyScript: 'Write-Output 1' },
+        } as any);
+        await expect(handlers.handleToolCall('test_datasource', { dataSourceId: 7, deviceId: 9 }))
+          .rejects.toThrow(/cannot run PowerShell.*execute_powershell_script.*get_resource_instance_data/s);
+        expect(mockClient.executeDebugCommand).not.toHaveBeenCalled();
+      });
+    });
+
     describe('alert trigger and clear intervals', () => {
       it('get_datasource shows what the intervals mean in polls and minutes', async () => {
         mockClient.getDataSource.mockResolvedValue({
