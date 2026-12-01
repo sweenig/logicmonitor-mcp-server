@@ -19,7 +19,7 @@ import { autoFormatFilter, escapeFilterValue, SEARCH_FIELDS } from '../utils/hel
 import { extractDataSourceScripts, extractConfigSourceScripts } from '../utils/helpers/logicmodule-scripts.js';
 import { toEpochSeconds, toEpochMillis } from '../utils/helpers/epoch.js';
 import { curateDataSource, compactDataPoint } from '../utils/helpers/datasource-view.js';
-import { normalizeCollectorAttribute, normalizeAutoDiscoveryConfig, mergeAutoDiscoveryConfig, fillDatapointsFromSaved, mergeDatapointPatch, findDroppedDatapoints, findDroppedConfigChecks } from '../utils/helpers/datasource-payload.js';
+import { normalizeCollectorAttribute, normalizeAutoDiscoveryConfig, mergeAutoDiscoveryConfig, mergeCollectorAttribute, isPowerShellType, fillDatapointsFromSaved, mergeDatapointPatch, findDroppedDatapoints, findDroppedConfigChecks } from '../utils/helpers/datasource-payload.js';
 import { parseDiscoveryOutput, evaluateDatapoints, stripReturnHeader, datapointWarnings, describeScriptRun } from '../utils/helpers/datasource-test.js';
 import { buildGraphBody } from '../utils/helpers/datasource-graph.js';
 import { runDebugCommand, fetchDebugResult, normalizeWaitSeconds } from '../utils/helpers/debug-command.js';
@@ -532,6 +532,25 @@ export class LogicMonitorHandlers {
   }
 
   /**
+   * LogicMonitor replaces the whole collectorAttribute on update and answers 400 "Invalid type" to a partial
+   * one, so complete it from the saved one (see mergeCollectorAttribute). If the saved object cannot be
+   * read the update is refused, for the same reason as completeAutoDiscoveryUpdate.
+   */
+  private async completeCollectorAttributeUpdate(dataSourceId: number, attribute: Record<string, any>): Promise<Record<string, any>> {
+    try {
+      const current: any = await this.client.getDataSource(dataSourceId, { fields: 'collectorAttribute' });
+      return mergeCollectorAttribute(attribute, current?.collectorAttribute);
+    } catch (error) {
+      throw new MCPError(
+        `Could not read the saved collectorAttribute of DataSource ${dataSourceId} to complete this update: ${error instanceof Error ? error.message : String(error)}`,
+        ErrorCodes.INVALID_PARAMETERS,
+        { dataSourceId },
+        ['Retry; LogicMonitor replaces the whole collectorAttribute, so a partial one cannot be sent as it is'],
+      );
+    }
+  }
+
+  /**
    * LogicMonitor replaces the whole datapoint list on update. A saved datapoint that is not in the list
    * is deleted, and its collected history is lost permanently; a datapoint that is in it is replaced by
    * exactly what is sent (an omitted rawDataFieldName leaves a script datapoint with no data, a blank
@@ -690,6 +709,12 @@ export class LogicMonitorHandlers {
     const ds: any = await this.client.getDataSource(args.dataSourceId);
     const attr = ds?.collectorAttribute ?? {};
     const batch = ds?.collectMethod === 'batchscript';
+    if (isPowerShellType(attr.scriptType) || isPowerShellType(ds?.autoDiscoveryConfig?.method?.type)) {
+      throw new InvalidArgumentError(
+        'test_datasource cannot run PowerShell DataSources: the collector\'s !posh command runs a script file on the collector host, not script text saved in a DataSource. '
+        + 'To test: save the script as a .ps1 on a Windows collector and run it with execute_powershell_script (scriptPath, hostId), or apply the DataSource to a test resource and read the values back with get_resource_instance_data.',
+      );
+    }
     if ((ds?.collectMethod !== 'script' && !batch) || typeof attr.groovyScript !== 'string' || attr.groovyScript === '') {
       throw new InvalidArgumentError('test_datasource supports DataSources whose collectMethod is script or batchscript with an embedded Groovy script');
     }
@@ -1424,7 +1449,10 @@ export class LogicMonitorHandlers {
           const { dataSourceId, allowDatapointRemoval, patchDataPoints, ...updates } = args;
           if (updates.useWildValueAsUUID !== undefined) updates.useWildValueAsUUID = isTrue(updates.useWildValueAsUUID);
           if (updates.collectorAttribute !== undefined) {
-            updates.collectorAttribute = normalizeCollectorAttribute(updates.collectorAttribute, updates.collectMethod, false);
+            updates.collectorAttribute = await this.completeCollectorAttributeUpdate(
+              dataSourceId,
+              normalizeCollectorAttribute(updates.collectorAttribute, updates.collectMethod, false) as Record<string, any>,
+            );
           }
           if (updates.autoDiscoveryConfig !== undefined) {
             updates.autoDiscoveryConfig = await this.completeAutoDiscoveryUpdate(

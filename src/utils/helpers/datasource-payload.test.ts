@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { normalizeCollectorAttribute, normalizeAutoDiscoveryConfig, mergeAutoDiscoveryConfig, fillDatapointsFromSaved, findDroppedDatapoints, findDroppedConfigChecks } from './datasource-payload.js';
+import { normalizeCollectorAttribute, normalizeAutoDiscoveryConfig, mergeAutoDiscoveryConfig, mergeCollectorAttribute, isPowerShellType, fillDatapointsFromSaved, findDroppedDatapoints, findDroppedConfigChecks } from './datasource-payload.js';
 
 describe('normalizeCollectorAttribute', () => {
   it('defaults name from collectMethod and the unused script fields to "" on create', () => {
@@ -137,5 +137,73 @@ describe('findDroppedConfigChecks', () => {
     const saved = [{ id: 1, name: 'cantRetrieve' }, { id: 2, name: 'anyChange' }];
     expect(findDroppedConfigChecks([{ id: 2 }, { name: 'new' }], saved)).toEqual([{ id: 1, name: 'cantRetrieve' }]);
     expect(findDroppedConfigChecks([{ id: 1 }, { id: 2 }], saved)).toEqual([]);
+  });
+});
+
+describe('PowerShell script DataSources', () => {
+  it('writes the scriptType as powerShell whatever the case', () => {
+    for (const type of ['powershell', 'powerShell', 'POWERSHELL']) {
+      expect(normalizeCollectorAttribute({ scriptType: type, groovyScript: 'Write-Output 1' }, 'script', false))
+        .toMatchObject({ scriptType: 'powerShell', groovyScript: 'Write-Output 1' });
+    }
+    expect(isPowerShellType('PowerShell')).toBe(true);
+    expect(isPowerShellType('embed')).toBe(false);
+    expect(isPowerShellType(undefined)).toBe(false);
+  });
+
+  it('moves a collection script sent in windowsScript to groovyScript', () => {
+    expect(normalizeCollectorAttribute({ scriptType: 'powershell', windowsScript: 'Write-Output 1' }, 'script', true))
+      .toMatchObject({ scriptType: 'powerShell', groovyScript: 'Write-Output 1', windowsScript: '' });
+  });
+
+  it('rejects a PowerShell collection script sent in both fields instead of dropping one', () => {
+    expect(() => normalizeCollectorAttribute({ scriptType: 'powerShell', groovyScript: 'a', windowsScript: 'b' }, 'script', false))
+      .toThrow(/both groovyScript and windowsScript/);
+  });
+
+  it('leaves windowsScript alone for other script types', () => {
+    expect(normalizeCollectorAttribute({ scriptType: 'file', windowsScript: 'x.ps1' }, 'script', false))
+      .toMatchObject({ scriptType: 'file', windowsScript: 'x.ps1' });
+  });
+
+  it('moves a discovery script sent in winScript to groovyScript with type powerShell', () => {
+    const config: any = normalizeAutoDiscoveryConfig({ method: { winScript: 'Write-Output 1', winCmdline: '' } }, true);
+    expect(config.method).toEqual({
+      groovyScript: 'Write-Output 1', winScript: '', winCmdline: '', name: 'ad_script', type: 'powerShell',
+    });
+  });
+
+  it('respells a discovery method type of powershell, and keeps a script already in groovyScript', () => {
+    const config: any = normalizeAutoDiscoveryConfig({ method: { name: 'ad_script', type: 'powershell', groovyScript: 'x' } }, false);
+    expect(config.method).toEqual({ name: 'ad_script', type: 'powerShell', groovyScript: 'x' });
+  });
+
+  it('rejects a discovery winScript that cannot be stored', () => {
+    expect(() => normalizeAutoDiscoveryConfig({ method: { winScript: 'a', groovyScript: 'b' } }, false)).toThrow(/both groovyScript and winScript/);
+    expect(() => normalizeAutoDiscoveryConfig({ method: { winScript: 'a', type: 'embeded' } }, false)).toThrow(/cannot be stored with type "embeded"/);
+  });
+
+  it('turns null discovery script fields into empty strings (null makes LogicMonitor answer 500)', () => {
+    const config: any = normalizeAutoDiscoveryConfig(
+      { method: { groovyScript: 'x', winScript: null, winCmdline: null, linuxScript: null, linuxCmdline: null } }, true,
+    );
+    expect(config.method).toMatchObject({ winScript: '', winCmdline: '', linuxScript: '', linuxCmdline: '' });
+  });
+});
+
+describe('mergeCollectorAttribute', () => {
+  const saved = { name: 'script', groovyScript: 'old', scriptType: 'embed', windowsScript: '', linuxScript: '', linuxCmdline: '', windowsCmdline: '', properties: null, manualConnections: null };
+
+  it('fills what a partial attribute leaves out from the saved one, and what is sent wins', () => {
+    expect(mergeCollectorAttribute({ scriptType: 'powerShell', groovyScript: 'new' }, saved))
+      .toEqual({ ...saved, scriptType: 'powerShell', groovyScript: 'new' });
+  });
+
+  it('does not merge a different collection method', () => {
+    expect(mergeCollectorAttribute({ name: 'batchscript', groovyScript: 'x' }, saved)).toEqual({ name: 'batchscript', groovyScript: 'x' });
+  });
+
+  it('returns what was sent when nothing usable is saved', () => {
+    expect(mergeCollectorAttribute({ groovyScript: 'x' }, null)).toEqual({ groovyScript: 'x' });
   });
 });
