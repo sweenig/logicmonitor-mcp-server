@@ -848,11 +848,11 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n- **Simple search:** Use query parameter with free text (e.g., query:"prod-web-01") - searches by resource/device name (monitorObjectName field)' +
       '\n- **Advanced filtering:** Use filter parameter with LM filter syntax (e.g., filter:"severity:4,acked:false") for precise control' +
       '\n\n**Common filter patterns:** ' +
-      '\n- By severity: filter:"severity:4" (critical). Severity filters take the NUMBER: 2 = warning, 3 = error, 4 = critical (the "severity" field of each alert is the same number). The words (severity:critical, severity:error, severity:warn) match nothing and silently return an empty list' +
+      '\n- By severity: filter:"severity:4" (critical). Severity filters take the NUMBER: 2 = warning, 3 = error, 4 = critical (the "severity" field of each alert is the same number). The words critical, error and warn/warning are accepted and sent as 4, 3 and 2; any other non-numeric severity value is refused with a message naming the numbers' +
       '\n- Unacknowledged: filter:"acked:false"' +
       '\n- Specific device: filter:"monitorObjectName\\~\\*prod-web-01\\*"' +
       '\n- CPU alerts: filter:"resourceTemplateName\\~\\*CPU\\*"' +
-      '\n- A DataSource\'s alerts: filter:"resourceTemplateName\\~\\*Group Standard\\*" - an alert carries the DataSource\'s DISPLAY name in resourceTemplateName, not its internal name, so filtering on the internal name finds nothing' +
+      '\n- A DataSource\'s alerts: filter:"resourceTemplateName\\~\\*Group Standard\\*" - an alert carries the DataSource\'s DISPLAY name in resourceTemplateName, not its internal name, so filtering on the internal name finds nothing. When a resourceTemplateName filter returns no alerts, the result carries a "hint" (with the display name looked up from the internal name when it can be found); the hint appears only on empty results' +
       '\n- Recent alerts: filter:"startEpoch>1730851200" (epoch seconds)' +
       '\n- Combined: filter:"severity:4,acked:false" (AND logic)' +
       '\n\n**Query vs Filter:** ' +
@@ -860,8 +860,8 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n- filter: Precise LM filter syntax with any alert field. Use for severity, acked status, etc.' +
       '\n- If both provided, query is converted to filter and combined with provided filter using AND logic' +
       '\n\n**Important:** Alert API does NOT support OR operator (||). Use comma for AND only. For complex queries, make multiple calls. ' +
-      '\n\n**Important:** LogicMonitor may return a negative "total" value due to a known upstream API limitation - this does not mean the request failed. Never use "total" to count or check for results; check the length of the "items" array instead, and use pagination (size/offset) or autoPaginate: true to retrieve all items across pages. ' +
-      '\n\n**Important - resourceId is NOT the device ID:** Each alert includes a "resourceId" field that looks like a device ID but is not - it is the deviceDataSourceId (the ID of the specific device+DataSource/logicmodule pairing that generated the alert, same ID used by "get\\_resource\\_datasource"). The actual device ID is the "monitorObjectId" field - use it with "get\\_resource" to look up the device. Additionally, filtering by "resourceId" or "monitorObjectId" on this endpoint does not appear to work (confirmed against the raw LogicMonitor API, independent of this tool) - to scope alerts to a specific device, filter or search by "monitorObjectName" instead, or filter by "monitorObjectGroups" to scope to a device group. ' +
+      '\n\n**Important:** LogicMonitor sometimes returns a negative "total" (seen as -2 on a one-item page) due to a known upstream API limitation. This tool never returns a negative total: it drops it and returns "count" (the number of items in the page) and a "totalNote" instead. This does not mean the request failed. Use pagination (size/offset) or autoPaginate: true to retrieve all items across pages. ' +
+      '\n\n**Important - resourceId is NOT the device ID:** Each alert includes a "resourceId" field that looks like a device ID but is not - it is the deviceDataSourceId (the ID of the specific device+DataSource/logicmodule pairing that generated the alert, same ID used by "get\\_resource\\_datasource"). The actual device ID is the "monitorObjectId" field - use it with "get\\_resource" to look up the device. Additionally, filtering by "resourceId" or "monitorObjectId" on this endpoint does not work (confirmed against the raw LogicMonitor API, independent of this tool), so this tool refuses such a filter with a message pointing to the alternatives - to scope alerts to a specific device, filter or search by "monitorObjectName" instead, or filter by "monitorObjectGroups" to scope to a device group. ' +
       '\n\n**Related tools:** "get\\_alert" (full details), "acknowledge\\_alert" (acknowledge), "add\\_alert\\_note" (add notes), "generate\\_alert\\_link" (get URL).',
     annotations: {
       title: 'List alerts',
@@ -872,7 +872,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       properties: {
         query: {
           type: 'string',
-          description: 'Simple search query. Free text (e.g., "prod-web-01", "k8s-cluster") searches by resource/device name (monitorObjectName). Can also use filter syntax (e.g., "severity:4", where 2 = warning, 3 = error, 4 = critical) which gets formatted automatically.',
+          description: 'Simple search query. Free text (e.g., "prod-web-01", "k8s-cluster") searches by resource/device name (monitorObjectName). Can also use filter syntax (e.g., "severity:4", where 2 = warning, 3 = error, 4 = critical; the words critical, error and warn are accepted) which gets formatted automatically.',
         },
         ...paginationSchema,
         ...filterSchema,

@@ -15,6 +15,7 @@ import { buildNetscanCreate, buildNetscanUpdate, updateNeedsMethod } from '../ut
 import { buildWebsiteCreate, buildWebsiteUpdate } from '../utils/helpers/website-payload.js';
 import { websiteCheckpointRows } from '../utils/helpers/website-data.js';
 import { alertRuleMatch, opsNoteScopes, opsNoteTags } from '../utils/helpers/write-params.js';
+import { normalizeAlertFilter, resourceTemplateNameValues, resourceTemplateNameHint, withoutNegativeTotal } from '../utils/helpers/alert-filter.js';
 import { autoFormatFilter, escapeFilterValue, SEARCH_FIELDS } from '../utils/helpers/filters.js';
 import { extractDataSourceScripts, extractConfigSourceScripts } from '../utils/helpers/logicmodule-scripts.js';
 import { toEpochSeconds, toEpochMillis } from '../utils/helpers/epoch.js';
@@ -410,6 +411,23 @@ export class LogicMonitorHandlers {
    * either deviceDataSourceId + instanceId, or just configSourceId (the ConfigSource's id), in which case the
    * resource's instance is looked up, and a resource without one is reported as "never" instead of an error.
    */
+  // The display name of the DataSource whose internal name an alert filter used, when it can be found and differs
+  private async findDataSourceDisplayName(values: string[]): Promise<string | undefined> {
+    const name = values.find((v) => v && !v.includes('*'));
+    if (!name) return undefined;
+    try {
+      const res: any = await this.client.listDataSources({
+        filter: `name:"${escapeFilterValue(name)}"`,
+        size: 1,
+        fields: 'id,name,displayName',
+      });
+      const displayName = res?.items?.[0]?.displayName;
+      return displayName && displayName !== name ? displayName : undefined;
+    } catch {
+      return undefined; // the hint still works without the display name
+    }
+  }
+
   private async resolveConfigInstance(args: Record<string, any>): Promise<{
     deviceDataSourceId: number;
     instanceId: number;
@@ -1189,7 +1207,10 @@ export class LogicMonitorHandlers {
             }
           }
 
-          const result = await this.client.listAlerts({
+          // Severity words become numbers; filters that can never match are refused
+          filter = normalizeAlertFilter(filter);
+
+          const fetched = await this.client.listAlerts({
             size: args.size,
             offset: args.offset,
             filter: filter,
@@ -1197,10 +1218,24 @@ export class LogicMonitorHandlers {
             needMessage: args.needMessage,
             autoPaginate: args.autoPaginate,
           });
+          const result: any = withoutNegativeTotal(fetched);
+
+          // An empty result on a resourceTemplateName filter is usually the internal name used
+          // where the alert carries the display name; say so (only on empty results)
+          let hint: string | undefined;
+          if (result.items.length === 0) {
+            const templateValues = resourceTemplateNameValues(filter);
+            if (templateValues.length > 0) {
+              hint = resourceTemplateNameHint(
+                templateValues,
+                await this.findDataSourceDisplayName(templateValues),
+              );
+            }
+          }
 
           // If user specified fields, return raw data
           if (args.fields) {
-            return result;
+            return hint ? { ...result, hint } : result;
           }
 
           // Otherwise, return curated fields
@@ -1209,6 +1244,7 @@ export class LogicMonitorHandlers {
             items: result.items.map((alert: any) =>
               filterFields(alert, DEFAULT_ALERT_FIELDS),
             ),
+            ...(hint ? { hint } : {}),
           };
         }
 
