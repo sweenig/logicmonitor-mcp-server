@@ -61,6 +61,31 @@ describe('evaluateDatapoints', () => {
   });
 });
 
+describe('exitCode and responseTime datapoints', () => {
+  const dps = [
+    { name: 'ExitCode', postProcessorMethod: 'none', postProcessorParam: '', rawDataFieldName: 'exitCode' },
+    { name: 'ExecutionTimeInMS', postProcessorMethod: 'none', postProcessorParam: '', rawDataFieldName: 'responseTime' },
+  ];
+
+  it('uses the return value for exitCode, including 0, and not the script text', () => {
+    const [exit] = evaluateDatapoints(dps, 'returns 3\noutput:\nm=1\n', undefined, 3);
+    expect(exit).toEqual({ name: 'ExitCode', value: 3 });
+    expect(evaluateDatapoints(dps, 'm=1', undefined, 0)[0]).toEqual({ name: 'ExitCode', value: 0 });
+  });
+
+  it('notes an exitCode with no return value instead of showing the output', () => {
+    const [exit] = evaluateDatapoints(dps, 'm=1');
+    expect(exit.value).toBeUndefined();
+    expect(exit.note).toContain('return value');
+  });
+
+  it('never simulates responseTime, for every instance', () => {
+    const [, time] = evaluateDatapoints(dps, 'a.x=1', 'a', 0);
+    expect(time.value).toBeUndefined();
+    expect(time.note).toContain('not simulated');
+  });
+});
+
 describe('datapointWarnings', () => {
   it('warns about datapoints saved without a rawDataFieldName, but not expression datapoints', () => {
     const warnings = datapointWarnings([

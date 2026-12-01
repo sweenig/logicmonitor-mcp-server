@@ -771,17 +771,18 @@ export class LogicMonitorHandlers {
     const output = String(collection.output ?? '');
     result.collection = { output: stripReturnHeader(output), ...this.scriptRunDetails(collection, 'Collection script', warnings) };
     if (warnings.length > 0) result.warnings = warnings;
+    const collectionReturnValue: number | undefined = result.collection.returnValue;
 
     if (batch) {
       result.results = instances.map(instance => ({
         instance: instance.wildvalue,
-        datapoints: evaluateDatapoints(ds.dataPoints, output, instance.wildvalue),
+        datapoints: evaluateDatapoints(ds.dataPoints, output, instance.wildvalue, collectionReturnValue),
       }));
       if (instances.length === 0) {
         result.note = 'No instances were discovered, so no datapoints were evaluated; see discovery.output and collection.output.';
       }
     } else {
-      result.results = [{ datapoints: evaluateDatapoints(ds.dataPoints, output) }];
+      result.results = [{ datapoints: evaluateDatapoints(ds.dataPoints, output, undefined, collectionReturnValue) }];
     }
     return isTrue(args.verbose) ? result : this.compactTestResult(result, Number(args.maxInstances ?? DEFAULT_TEST_MAX_INSTANCES));
   }

@@ -1540,6 +1540,17 @@ describe('LogicMonitorHandlers', () => {
         collectorAttribute: { name: 'script', groovyScript: 'return 0' },
       };
 
+      it('sends exit-code and response-time datapoints as given (rawDataFieldName exitCode / responseTime)', async () => {
+        mockClient.createDataSource.mockResolvedValue({ id: 5 });
+        const dataPoints = [
+          { name: 'status', type: 2, dataType: 7, postProcessorMethod: 'namevalue', postProcessorParam: 'status', rawDataFieldName: 'output' },
+          { name: 'ExitCode', type: 2, dataType: 4, postProcessorMethod: 'none', postProcessorParam: '', rawDataFieldName: 'exitCode' },
+          { name: 'ExecutionTimeInMS', type: 2, dataType: 4, postProcessorMethod: 'none', postProcessorParam: '', rawDataFieldName: 'responseTime' },
+        ];
+        await handlers.handleToolCall('create_datasource', { ...base, dataPoints });
+        expect(mockClient.createDataSource).toHaveBeenCalledWith(expect.objectContaining({ dataPoints }));
+      });
+
       it('should pass hasMultiInstances through in the request body', async () => {
         mockClient.createDataSource.mockResolvedValue({ id: 5 });
         await handlers.handleToolCall('create_datasource', { ...base, hasMultiInstances: true });
@@ -1669,6 +1680,28 @@ describe('LogicMonitorHandlers', () => {
           { id: 1, name: 'a', alertExpr: '> 1', rawDataFieldName: 'output', originId: 'oa' },
           { id: 2, name: 'b', alertExpr: '> 9', rawDataFieldName: 'output', originId: 'ob' },
         ] });
+      });
+
+      it('keeps the exitCode and responseTime fields when only other datapoints change (patch and replace-all by id)', async () => {
+        const saved = [
+          { id: 1, dataSourceId: 5, name: 'status', alertExpr: '', rawDataFieldName: 'output', dataType: 7, postProcessorMethod: 'namevalue', postProcessorParam: 'status' },
+          { id: 2, dataSourceId: 5, name: 'ExitCode', alertExpr: '', rawDataFieldName: 'exitCode', dataType: 4, postProcessorMethod: 'none', postProcessorParam: '' },
+          { id: 3, dataSourceId: 5, name: 'ExecutionTimeInMS', alertExpr: '', rawDataFieldName: 'responseTime', dataType: 4, postProcessorMethod: 'none', postProcessorParam: '' },
+        ];
+        const expected = [
+          { id: 1, name: 'status', alertExpr: '> 1', rawDataFieldName: 'output', dataType: 7, postProcessorMethod: 'namevalue', postProcessorParam: 'status' },
+          { id: 2, name: 'ExitCode', alertExpr: '', rawDataFieldName: 'exitCode', dataType: 4, postProcessorMethod: 'none', postProcessorParam: '' },
+          { id: 3, name: 'ExecutionTimeInMS', alertExpr: '', rawDataFieldName: 'responseTime', dataType: 4, postProcessorMethod: 'none', postProcessorParam: '' },
+        ];
+        mockClient.getDataSource.mockResolvedValue({ dataPoints: saved });
+        mockClient.updateDataSource.mockReset();
+        mockClient.updateDataSource.mockResolvedValue({ id: 5 });
+
+        await handlers.handleToolCall('update_datasource', { dataSourceId: 5, patchDataPoints: 'true', dataPoints: [{ id: 1, alertExpr: '> 1' }] });
+        expect(mockClient.updateDataSource).toHaveBeenLastCalledWith(5, { dataPoints: expected });
+
+        await handlers.handleToolCall('update_datasource', { dataSourceId: 5, dataPoints: [{ id: 1, alertExpr: '> 1' }, { id: 2 }, { id: 3 }] });
+        expect(mockClient.updateDataSource).toHaveBeenLastCalledWith(5, { dataPoints: expected });
       });
 
       it('patchDataPoints: matches by name, and creates an entry that matches nothing', async () => {
@@ -2048,6 +2081,26 @@ describe('LogicMonitorHandlers', () => {
           expect(full.results).toHaveLength(46);
           expect(full.truncated).toBeUndefined();
         });
+      });
+
+      it('fills an exitCode datapoint from the return value and does not simulate responseTime', async () => {
+        mockClient.getDataSource.mockResolvedValue({
+          collectMethod: 'script', hasMultiInstances: false,
+          collectorAttribute: { groovyScript: 'collect' },
+          dataPoints: [
+            { name: 'm', postProcessorMethod: 'namevalue', postProcessorParam: 'm', rawDataFieldName: 'output' },
+            { name: 'ExitCode', postProcessorMethod: 'none', postProcessorParam: '', rawDataFieldName: 'exitCode' },
+            { name: 'ExecutionTimeInMS', postProcessorMethod: 'none', postProcessorParam: '', rawDataFieldName: 'responseTime' },
+          ],
+        } as any);
+        mockClient.executeDebugCommand.mockResolvedValue({ output: 'returns 3\noutput:\nm=1\n' } as any);
+        const result: any = await handlers.handleToolCall('test_datasource', { dataSourceId: 1, deviceId: 9 });
+        const [m, exitCode, responseTime] = result.results[0].datapoints;
+        expect(m).toEqual({ name: 'm', value: 1 });
+        expect(exitCode).toEqual({ name: 'ExitCode', value: 3 });
+        expect(responseTime.value).toBeUndefined();
+        expect(responseTime.note).toContain('not simulated');
+        expect(responseTime.note).toContain('milliseconds');
       });
 
       it('warns about datapoints saved without a rawDataFieldName', async () => {

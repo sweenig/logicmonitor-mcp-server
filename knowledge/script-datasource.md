@@ -71,6 +71,27 @@ Do not set a DataSource `group` unless several related DataSources belong togeth
 
 The `technology` field (free-text setup notes) is limited to 4,096 characters; a longer text is rejected.
 
+## Exit code and response time datapoints
+
+A script or batchscript DataSource can record two values that the collector fills itself instead of reading them from the script output. Add them as ordinary datapoints with these exact fields (`create_datasource` and `update_datasource` accept them as sent):
+
+```json
+{"name": "ExitCode",          "type": 2, "dataType": 4, "postProcessorMethod": "none", "postProcessorParam": "", "rawDataFieldName": "exitCode"}
+{"name": "ExecutionTimeInMS", "type": 2, "dataType": 4, "postProcessorMethod": "none", "postProcessorParam": "", "rawDataFieldName": "responseTime"}
+```
+
+What they record (checked live on a collector, single-instance `script` DataSources at 60 s, plus a multi-instance `batchscript`):
+
+- **ExitCode is the script's own return value.** A script that ends normally records `0`; `return 3` records `3`.
+- **A script that throws records No Data for every datapoint**, `ExitCode` and the normal output datapoints included, so `ExitCode` cannot flag a crash. To alert on a failed run use `alertForNoData` on a datapoint, not a threshold on `ExitCode`. A non-zero `return` is the only way to get a non-zero exit code, and it is yours to choose: have the script return a code (and print its values first) when it wants to report a failure as a value.
+- **A script that runs past the collector's script time limit is killed and also records No Data for every datapoint** (100 s ran to the end and recorded; 240 s was killed; the exact limit between them was not measured). While a run is still in progress its next poll is skipped, so a slow script also leaves gaps.
+- **ExecutionTimeInMS (`responseTime`) is milliseconds and covers the whole script run**: a script that slept 2 s recorded 2000 and 2010, one that slept 100 s recorded 100000. For a batchscript every instance gets the same number, so it is not the per-system time a script may print; keep a datapoint parsed from the output (for example `executionTime`) for that.
+- **Both get a value on every instance, on every poll**, with no change to the script.
+- **First values arrive late**: about five polls after the DataSource is created or its datapoints change (5 minutes at 60 s). A first poll that reads No Data is not a sign that it is broken.
+- `update_datasource` keeps `rawDataFieldName`, `dataType` and the post-processor of these datapoints like any other field you leave out (send each with its `id`, or use `patchDataPoints`).
+
+`test_datasource` shows `ExitCode` from the collection script's return value, and does not simulate `ExecutionTimeInMS` (it carries a note): read that one from a live poll with `get_resource_instance_data`.
+
 ## Alert thresholds
 
 `alertExpr` takes a single comparison, such as `= 0`, which yields **warning** severity. For several severities give the list `warn error critical`, for example `> 80 90 95`.
