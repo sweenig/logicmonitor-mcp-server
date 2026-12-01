@@ -883,6 +883,39 @@ describe('LogicMonitorHandlers', () => {
       });
     });
 
+    describe('collector config blobs', () => {
+      const EXCLUDE = '!collectorConf,wrapperConf,watchdogConf,sbproxyConf,websiteConf,predefinedConfig';
+
+      it('list_collectors leaves the config blobs out by default', async () => {
+        mockClient.listCollectors.mockResolvedValue({ items: [], total: 0 });
+        await handlers.handleToolCall('list_collectors', {});
+        expect(mockClient.listCollectors).toHaveBeenCalledWith(expect.objectContaining({ fields: EXCLUDE }));
+      });
+
+      it('list_collectors with includeConfigs (string "true" too) fetches everything and skips the curation', async () => {
+        mockClient.listCollectors.mockResolvedValue({ items: [{ id: 1, collectorConf: 'x', upTime: 5 }], total: 1 });
+        const result = await handlers.handleToolCall('list_collectors', { includeConfigs: 'true' });
+        expect(mockClient.listCollectors).toHaveBeenCalledWith(expect.objectContaining({ fields: undefined }));
+        expect(result.items[0].collectorConf).toBe('x');
+      });
+
+      it('an explicit fields wins over the default', async () => {
+        mockClient.listCollectors.mockResolvedValue({ items: [], total: 0 });
+        await handlers.handleToolCall('list_collectors', { fields: 'id,description' });
+        expect(mockClient.listCollectors).toHaveBeenCalledWith(expect.objectContaining({ fields: 'id,description' }));
+      });
+
+      it('get_collector leaves the config blobs out by default and includes them on request', async () => {
+        mockClient.getCollector.mockResolvedValue({ id: 1 });
+        await handlers.handleToolCall('get_collector', { collectorId: 1 });
+        expect(mockClient.getCollector).toHaveBeenLastCalledWith(1, { fields: EXCLUDE });
+        await handlers.handleToolCall('get_collector', { collectorId: 1, includeConfigs: true });
+        expect(mockClient.getCollector).toHaveBeenLastCalledWith(1, { fields: undefined });
+        await handlers.handleToolCall('get_collector', { collectorId: 1, fields: 'id' });
+        expect(mockClient.getCollector).toHaveBeenLastCalledWith(1, { fields: 'id' });
+      });
+    });
+
     describe('list_collector_events', () => {
       it('should list events for a collector', async () => {
         const mockResponse = {

@@ -43,6 +43,13 @@ const filterSchema = {
   },
 };
 
+const includeConfigsSchema = {
+  includeConfigs: {
+    type: 'boolean',
+    description: 'Set true to also fetch the collector config blobs (collectorConf, wrapperConf, watchdogConf, sbproxyConf, websiteConf, predefinedConfig), which are large and left out by default. An explicit "fields" overrides this.',
+  },
+};
+
 const fieldsSchema = {
   fields: {
     type: 'string',
@@ -1056,6 +1063,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n- Few resources/devices assigned: filter:"numberOfHosts<100"' +
       '\n\n**Before creating resources/devices:** Use this tool to find collectorId for the "preferredCollectorId" parameter in "create\\_resource". ' +
       '\n\n**Important:** LogicMonitor may return a negative "total" value due to a known upstream API limitation - this does not mean the request failed. Never use "total" to count or check for results; check the length of the "items" array instead, and use pagination (size/offset) or autoPaginate: true to retrieve all items across pages. ' +
+      '\n\n**Configs:** the config blobs (collectorConf, wrapperConf, watchdogConf, sbproxyConf, websiteConf, predefinedConfig) are not fetched by default; pass includeConfigs: true to get them (the default field curation is then off, so the response is large and may be cut to fit).' +
       '\n\n**Related tools:** "get\\_collector" (details), "list\\_collector\\_groups" (browse groups), "list\\_collector\\_versions" (check updates).',
     annotations: {
       title: 'List collectors',
@@ -1067,6 +1075,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
         ...paginationSchema,
         ...filterSchema,
         ...fieldsSchema,
+        ...includeConfigsSchema,
       },
       additionalProperties: false,
     },
@@ -1074,7 +1083,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
   {
     name: 'get_collector',
     description: 'Get detailed information about a specific collector by its ID in LogicMonitor (LM) monitoring. ' +
-      '\n\n**Returns:** The collector object: description (name), hostname, platform, status (registration status number), isDown, upTime (seconds), build, ea (early access), numberOfHosts, numberOfInstances, collectorGroupId/collectorGroupName, collectorDeviceId, failover settings (backupAgentId, enableFailBack, hasFailOverDevice), automaticUpgradeInfo, inSDT, acked, and configuration. ' +
+      '\n\n**Returns:** The collector object: description (name), hostname, platform, status (registration status number), isDown, upTime (seconds), build, ea (early access), numberOfHosts, numberOfInstances, collectorGroupId/collectorGroupName, collectorDeviceId, failover settings (backupAgentId, enableFailBack, hasFailOverDevice), automaticUpgradeInfo, inSDT, acked, and, with includeConfigs: true, the config blobs (collectorConf, wrapperConf, watchdogConf, sbproxyConf, websiteConf, predefinedConfig), which are not fetched by default because they are large. ' +
       '\n\n**When to use:** ' +
       '\n- Check collector health before assigning resources/devices' +
       '\n- Review collector capacity (resources/devices assigned)' +
@@ -1101,6 +1110,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
           description: 'The ID of the collector to retrieve',
         },
         ...fieldsSchema,
+        ...includeConfigsSchema,
       },
       additionalProperties: false,
       required: ['collectorId'],
