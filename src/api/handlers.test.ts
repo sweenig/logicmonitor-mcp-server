@@ -1704,6 +1704,93 @@ describe('LogicMonitorHandlers', () => {
         expect(mockClient.updateDataSource).toHaveBeenLastCalledWith(5, { dataPoints: expected });
       });
 
+      describe('scriptEdits', () => {
+        const saved = {
+          collectorAttribute: { name: 'script', scriptType: 'embed', groovyScript: 'a = 1\n// old\nprintln a', windowsScript: '', linuxScript: '' },
+          autoDiscoveryConfig: { scheduleInterval: 0, method: { name: 'ad_script', type: 'powerShell', groovyScript: 'disc 1\ndisc 1', winScript: '' }, filters: [] },
+        };
+        beforeEach(() => {
+          mockClient.getDataSource.mockReset();
+          mockClient.getDataSource.mockResolvedValue(saved);
+          mockClient.updateDataSource.mockReset();
+          mockClient.updateDataSource.mockResolvedValue({ id: 5 });
+        });
+
+        it('one match: sends the edited script merged onto the saved collectorAttribute and reports the change', async () => {
+          const result: any = await handlers.handleToolCall('update_datasource', {
+            dataSourceId: 5, scriptEdits: [{ field: 'collectorAttribute.groovyScript', find: '// old', replace: '// new' }],
+          });
+          expect(mockClient.updateDataSource).toHaveBeenCalledWith(5, {
+            collectorAttribute: { ...saved.collectorAttribute, groovyScript: 'a = 1\n// new\nprintln a' },
+          });
+          expect(result.scriptEdits).toEqual([{ field: 'collectorAttribute.groovyScript', replacements: 1 }]);
+        });
+
+        it('does not echo the scripts back (a size marker instead), unless returnFull', async () => {
+          const echoed = {
+            id: 5, name: 'DS',
+            collectorAttribute: { name: 'script', groovyScript: 'a = 1\n// new\nprintln a' },
+            autoDiscoveryConfig: { scheduleInterval: 0, method: { name: 'ad_script', groovyScript: 'disc 1' } },
+          };
+          mockClient.updateDataSource.mockResolvedValue(echoed);
+          const edit = [{ field: 'collection', find: '// old', replace: '// new' }];
+          const brief: any = await handlers.handleToolCall('update_datasource', { dataSourceId: 5, scriptEdits: edit });
+          expect(JSON.stringify(brief)).not.toContain('println a');
+          expect(JSON.stringify(brief)).not.toContain('disc 1');
+          expect(brief.collectorAttribute.groovyScript).toMatch(/^<\d+ characters; read it with get_datasource_scripts>$/);
+          expect(brief.autoDiscoveryConfig.method.name).toBe('ad_script');
+          expect(brief.scriptEdits).toHaveLength(1);
+
+          const full: any = await handlers.handleToolCall('update_datasource', { dataSourceId: 5, scriptEdits: edit, returnFull: true });
+          expect(full.collectorAttribute.groovyScript).toContain('println a');
+        });
+
+        it('discovery script: keeps the saved method type (PowerShell) and name, and replaceAll replaces every match', async () => {
+          const result: any = await handlers.handleToolCall('update_datasource', {
+            dataSourceId: 5, scriptEdits: [{ field: 'discovery', find: 'disc 1', replace: 'disc 2', replaceAll: true }],
+          });
+          const body: any = mockClient.updateDataSource.mock.calls[0]?.[1];
+          expect(body.autoDiscoveryConfig.method).toEqual({ name: 'ad_script', type: 'powerShell', groovyScript: 'disc 2\ndisc 2', winScript: '' });
+          expect(body.autoDiscoveryConfig.scheduleInterval).toBe(0);
+          expect(body.collectorAttribute).toBeUndefined();
+          expect(result.scriptEdits).toEqual([{ field: 'autoDiscoveryConfig.method.groovyScript', replacements: 2 }]);
+        });
+
+        it('no match: refused with nothing sent', async () => {
+          await expect(handlers.handleToolCall('update_datasource', {
+            dataSourceId: 5, scriptEdits: [{ field: 'collection', find: 'nope', replace: 'x' }],
+          })).rejects.toThrow(/not found in collectorAttribute\.groovyScript/);
+          expect(mockClient.updateDataSource).not.toHaveBeenCalled();
+        });
+
+        it('several matches: refused with the count and nothing sent', async () => {
+          await expect(handlers.handleToolCall('update_datasource', {
+            dataSourceId: 5, scriptEdits: [{ field: 'discovery', find: 'disc 1', replace: 'x' }],
+          })).rejects.toThrow(/matches 2 times/);
+          expect(mockClient.updateDataSource).not.toHaveBeenCalled();
+        });
+
+        it('refuses the whole script for the same field in the same call', async () => {
+          await expect(handlers.handleToolCall('update_datasource', {
+            dataSourceId: 5,
+            collectorAttribute: { groovyScript: 'whole' },
+            scriptEdits: [{ field: 'collection', find: 'a = 1', replace: 'a = 2' }],
+          })).rejects.toThrow(/not both/);
+          expect(mockClient.updateDataSource).not.toHaveBeenCalled();
+        });
+
+        it('accepts scriptEdits as a JSON string and combines with other fields', async () => {
+          await handlers.handleToolCall('update_datasource', {
+            dataSourceId: 5, collectInterval: 120,
+            scriptEdits: JSON.stringify([{ field: 'collection', find: 'a = 1', replace: 'a = 2' }]),
+          });
+          const body: any = mockClient.updateDataSource.mock.calls[0]?.[1];
+          expect(body.collectInterval).toBe(120);
+          expect(body.collectorAttribute.groovyScript).toBe('a = 2\n// old\nprintln a');
+          expect(body.scriptEdits).toBeUndefined();
+        });
+      });
+
       it('patchDataPoints: matches by name, and creates an entry that matches nothing', async () => {
         mockClient.getDataSource.mockResolvedValue({ dataPoints: [
           { id: 1, name: 'a', alertExpr: '> 1' }, { id: 2, name: 'b', alertExpr: '> 2' },

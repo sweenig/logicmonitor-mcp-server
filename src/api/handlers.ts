@@ -20,6 +20,7 @@ import { autoFormatFilter, escapeFilterValue, SEARCH_FIELDS } from '../utils/hel
 import { extractDataSourceScripts, extractConfigSourceScripts } from '../utils/helpers/logicmodule-scripts.js';
 import { toEpochSeconds, toEpochMillis } from '../utils/helpers/epoch.js';
 import { curateDataSource, compactDataPoint } from '../utils/helpers/datasource-view.js';
+import { parseScriptEdits, applyScriptEdits, editedFields, COLLECTION_SCRIPT_FIELD, DISCOVERY_SCRIPT_FIELD } from '../utils/helpers/script-edits.js';
 import { buildPropertySourceBody } from '../utils/helpers/propertysource-payload.js';
 import { normalizeCollectorAttribute, normalizeAutoDiscoveryConfig, mergeAutoDiscoveryConfig, mergeCollectorAttribute, isPowerShellType, fillDatapointsFromSaved, mergeDatapointPatch, findDroppedDatapoints, findDroppedConfigChecks } from '../utils/helpers/datasource-payload.js';
 import { parseDiscoveryOutput, evaluateDatapoints, stripReturnHeader, datapointWarnings, describeScriptRun } from '../utils/helpers/datasource-test.js';
@@ -320,6 +321,20 @@ function inFolder(groupId: unknown): boolean {
   return Number(groupId) !== 1;
 }
 
+/** A copy of a DataSource result with the collection and discovery script text replaced by its length. */
+function withoutScriptText(result: Record<string, any>): Record<string, any> {
+  const marker = (script: unknown) => (typeof script === 'string' ? `<${script.length} characters; read it with get_datasource_scripts>` : script);
+  const copy = { ...result };
+  if (copy.collectorAttribute && typeof copy.collectorAttribute === 'object') {
+    copy.collectorAttribute = { ...copy.collectorAttribute, groovyScript: marker(copy.collectorAttribute.groovyScript) };
+  }
+  const method = copy.autoDiscoveryConfig?.method;
+  if (method && typeof method === 'object') {
+    copy.autoDiscoveryConfig = { ...copy.autoDiscoveryConfig, method: { ...method, groovyScript: marker(method.groovyScript) } };
+  }
+  return copy;
+}
+
 function privateInFolderError(): InvalidArgumentError {
   return new InvalidArgumentError(
     'A dashboard in a folder must be public: LogicMonitor keeps a private dashboard in the root group. Use sharable:true with groupId, or omit sharable.'
@@ -403,6 +418,10 @@ export class LogicMonitorHandlers {
 
     // Create/update responses can be very large (a whole DataSource, a whole resource); shorten them
     // unless the caller asked for everything.
+    // A script edit says what changed (scriptEdits); the scripts themselves are not echoed back.
+    if (!returnFull && name === 'update_datasource' && result && typeof result === 'object' && Array.isArray(result.scriptEdits)) {
+      return compactWriteResult(withoutScriptText(result));
+    }
     return !returnFull && isConciseResultTool(name) ? compactWriteResult(result) : result;
   }
 
@@ -426,6 +445,65 @@ export class LogicMonitorHandlers {
     } catch {
       return undefined; // the hint still works without the display name
     }
+  }
+
+  /**
+   * update_datasource scriptEdits: read the saved collection / discovery script, apply the find-and-replace
+   * edits, and put the edited script into the update body (merged onto the saved collectorAttribute /
+   * discovery method, so a PowerShell script keeps its type). Refuses, before anything is sent, a set of
+   * edits that do not match exactly once, and a call that also sends the whole script for the same field.
+   * Returns what changed, for the result.
+   */
+  private async applyScriptEditsToUpdate(
+    dataSourceId: number,
+    rawEdits: unknown,
+    updates: Record<string, any>,
+  ): Promise<Array<{ field: string; replacements: number }>> {
+    const edits = parseScriptEdits(rawEdits);
+    const fields = editedFields(edits);
+
+    const sentAttribute = updates.collectorAttribute !== undefined ? parseJsonObject(updates.collectorAttribute) as Record<string, any> : undefined;
+    const sentDiscovery = updates.autoDiscoveryConfig !== undefined ? parseJsonObject(updates.autoDiscoveryConfig) as Record<string, any> : undefined;
+    const sentDiscoveryMethod = sentDiscovery?.method && typeof sentDiscovery.method === 'object' ? sentDiscovery.method as Record<string, any> : undefined;
+    if (fields.includes(COLLECTION_SCRIPT_FIELD) && sentAttribute?.groovyScript !== undefined) {
+      throw new InvalidArgumentError(`Send either scriptEdits or the whole script in collectorAttribute.groovyScript, not both: they would edit the same script (${COLLECTION_SCRIPT_FIELD}).`);
+    }
+    if (fields.includes(DISCOVERY_SCRIPT_FIELD) && sentDiscoveryMethod?.groovyScript !== undefined) {
+      throw new InvalidArgumentError(`Send either scriptEdits or the whole script in autoDiscoveryConfig.method.groovyScript, not both: they would edit the same script (${DISCOVERY_SCRIPT_FIELD}).`);
+    }
+
+    let saved: any;
+    try {
+      saved = await this.client.getDataSource(dataSourceId, { fields: 'collectorAttribute,autoDiscoveryConfig' });
+    } catch (error) {
+      throw new MCPError(
+        `Could not read the saved scripts of DataSource ${dataSourceId} to apply scriptEdits: ${error instanceof Error ? error.message : String(error)}`,
+        ErrorCodes.INVALID_PARAMETERS,
+        { dataSourceId },
+        ['Retry; scriptEdits are applied to the saved script, so they cannot be sent without reading it'],
+      );
+    }
+
+    const { scripts, summary } = applyScriptEdits(
+      {
+        [COLLECTION_SCRIPT_FIELD]: saved?.collectorAttribute?.groovyScript,
+        [DISCOVERY_SCRIPT_FIELD]: saved?.autoDiscoveryConfig?.method?.groovyScript,
+      },
+      edits,
+    );
+
+    const collection = scripts[COLLECTION_SCRIPT_FIELD];
+    if (collection !== undefined) {
+      updates.collectorAttribute = { ...(saved?.collectorAttribute ?? {}), ...(sentAttribute ?? {}), groovyScript: collection };
+    }
+    const discovery = scripts[DISCOVERY_SCRIPT_FIELD];
+    if (discovery !== undefined) {
+      updates.autoDiscoveryConfig = {
+        ...(sentDiscovery ?? {}),
+        method: { ...(saved?.autoDiscoveryConfig?.method ?? {}), ...(sentDiscoveryMethod ?? {}), groovyScript: discovery },
+      };
+    }
+    return summary;
   }
 
   private async resolveConfigInstance(args: Record<string, any>): Promise<{
@@ -1488,8 +1566,11 @@ export class LogicMonitorHandlers {
         }
 
         case 'update_datasource': {
-          const { dataSourceId, allowDatapointRemoval, patchDataPoints, ...updates } = args;
+          const { dataSourceId, allowDatapointRemoval, patchDataPoints, scriptEdits, ...updates } = args;
           if (updates.useWildValueAsUUID !== undefined) updates.useWildValueAsUUID = isTrue(updates.useWildValueAsUUID);
+          const scriptEditSummary = scriptEdits !== undefined
+            ? await this.applyScriptEditsToUpdate(dataSourceId, scriptEdits, updates)
+            : undefined;
           if (updates.collectorAttribute !== undefined) {
             updates.collectorAttribute = await this.completeCollectorAttributeUpdate(
               dataSourceId,
@@ -1513,9 +1594,13 @@ export class LogicMonitorHandlers {
             updateWarnings.push(`${withoutId} datapoint(s) were sent without an "id" and were recreated; graphs that used them lost them. Re-save the lines of each graph (update_datasource_graph / update_datasource_overview_graph), and pass each datapoint's id on future updates.`);
           }
           updateWarnings.push(...await this.alertIntervalWarnings(updates.dataPoints, updates.collectInterval, dataSourceId));
-          return updateWarnings.length > 0 && updated && typeof updated === 'object'
+          const updateResult = updateWarnings.length > 0 && updated && typeof updated === 'object'
             ? { ...updated, warning: updateWarnings.join(' ') }
             : updated;
+          // handleToolCall drops the script text from this result unless returnFull is set (see withoutScriptText)
+          return scriptEditSummary && updateResult && typeof updateResult === 'object'
+            ? { ...updateResult, scriptEdits: scriptEditSummary }
+            : updateResult;
         }
 
         case 'delete_datasource':
