@@ -39,6 +39,13 @@ function renderRow(portal) {
   const imageBadge = portal.imageOutdated
     ? ' <span class="badge stale" title="This container was created from an older build of the image. Stop and start it to run the current image.">outdated image</span>'
     : "";
+  // The release version the container's image was built with (list-portals.sh --json "version").
+  // "?" means a container that predates the version label; a stopped portal has none ("-").
+  const versionBadge = !running || !portal.version || portal.version === "-"
+    ? ""
+    : portal.version === "?"
+      ? ' <span class="muted" title="This container was created before images carried a version label. Stop and start it to pick up a versioned image.">v?</span>'
+      : ` <span class="badge ro" title="Release version of the image this container was built from.">v${portal.version}</span>`;
   tr.innerHTML = `
     <td class="row-icons">
       <button class="icon-btn edit-btn" title="Edit" aria-label="Edit ${portal.name}">${ICON_EDIT}</button>
@@ -47,7 +54,7 @@ function renderRow(portal) {
     <td>${portal.name}</td>
     <td>${portal.port}</td>
     <td>${modeBadge}</td>
-    <td>${portal.status}${imageBadge}</td>
+    <td>${portal.status}${versionBadge}${imageBadge}</td>
     <td>${rateLimitCell(portal)}</td>
     <td>
       <div class="conn-cell">
