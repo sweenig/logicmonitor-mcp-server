@@ -9,6 +9,7 @@ WORKDIR /app
 # Copy package files
 COPY package*.json ./
 COPY tsconfig.json ./
+COPY VERSION ./
 COPY LOGICMONITOR-DEBUG-COMMANDS.md ./
 COPY knowledge ./knowledge
 
@@ -39,8 +40,14 @@ WORKDIR /app
 COPY --from=builder --chown=nodejs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nodejs:nodejs /app/build ./build
 COPY --from=builder --chown=nodejs:nodejs /app/package.json ./
+COPY --from=builder --chown=nodejs:nodejs /app/VERSION ./
 COPY --from=builder --chown=nodejs:nodejs /app/LOGICMONITOR-DEBUG-COMMANDS.md ./
 COPY --from=builder --chown=nodejs:nodejs /app/knowledge ./knowledge
+
+# Release version, passed by portal-manager/build-image.sh (the same number as the VERSION file)
+ARG VERSION=unknown
+LABEL org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.title="logicmonitor-mcp-server"
 
 # Switch to non-root user
 USER nodejs

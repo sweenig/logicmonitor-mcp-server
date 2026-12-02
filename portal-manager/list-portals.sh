@@ -31,7 +31,7 @@ for dir in "$PORTALS_DIR"/*/; do
     # Permission denied is reported loudly (check_env_readable already wrote
     # to stderr) and flagged in its own row - NOT silently shown as
     # read-write/no-auth, which would be actively misleading.
-    rows+=("$name|$port|ERROR|ERROR|permission denied reading secrets|false|0|0")
+    rows+=("$name|$port|ERROR|ERROR|permission denied reading secrets|false|0|0|-")
     continue
   fi
 
@@ -46,11 +46,15 @@ for dir in "$PORTALS_DIR"/*/; do
 
   status="stopped"
   image_outdated="false"
+  version="-"
   if docker inspect "$(container_name "$name")" > /dev/null 2>&1; then
     running="$(docker inspect -f '{{.State.Running}}' "$(container_name "$name")" 2>/dev/null || echo "false")"
     if [[ "$running" == "true" ]]; then
       health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}n/a{{end}}' "$(container_name "$name")" 2>/dev/null || echo "n/a")"
       status="running ($health)"
+      # The release version the container was built with (an image label set by build-image.sh).
+      version="$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$(container_name "$name")" 2>/dev/null || true)"
+      [[ -z "$version" || "$version" == "unknown" ]] && version="?"
       # The container keeps running the image it was created from, even after the image tag is rebuilt.
       container_image="$(docker inspect -f '{{.Image}}' "$(container_name "$name")" 2>/dev/null || true)"
       current_image="$(docker image inspect -f '{{.Id}}' "$IMAGE_TAG" 2>/dev/null || true)"
@@ -60,7 +64,7 @@ for dir in "$PORTALS_DIR"/*/; do
     fi
   fi
 
-  rows+=("$name|$port|$readonly_val|$has_bearer|$status|$image_outdated|$rate_max|$rate_window")
+  rows+=("$name|$port|$readonly_val|$has_bearer|$status|$image_outdated|$rate_max|$rate_window|$version")
 done
 
 if [[ "$JSON" == "true" ]]; then
@@ -68,14 +72,14 @@ if [[ "$JSON" == "true" ]]; then
   first="true"
   for row in "${rows[@]:-}"; do
     [[ -z "$row" ]] && continue
-    IFS='|' read -r name port readonly_val has_bearer status image_outdated rate_max rate_window <<< "$row"
+    IFS='|' read -r name port readonly_val has_bearer status image_outdated rate_max rate_window version <<< "$row"
     [[ "$first" == "false" ]] && echo ","
     first="false"
     if [[ "$readonly_val" == "ERROR" ]]; then
       printf '  {"name": "%s", "port": %s, "error": "%s"}' "$name" "$port" "$status"
     else
-      printf '  {"name": "%s", "port": %s, "readOnly": %s, "authenticated": %s, "status": "%s", "imageOutdated": %s, "rateLimitMax": %s, "rateLimitWindowSeconds": %s}' \
-        "$name" "$port" "$readonly_val" "$has_bearer" "$status" "$image_outdated" "$rate_max" "$rate_window"
+      printf '  {"name": "%s", "port": %s, "readOnly": %s, "authenticated": %s, "status": "%s", "version": "%s", "imageOutdated": %s, "rateLimitMax": %s, "rateLimitWindowSeconds": %s}' \
+        "$name" "$port" "$readonly_val" "$has_bearer" "$status" "$version" "$image_outdated" "$rate_max" "$rate_window"
     fi
   done
   echo ""
@@ -85,11 +89,11 @@ else
     echo "No portals found in $PORTALS_DIR/. Run add-portal.sh to create one."
     exit 0
   fi
-  printf "%-20s %-6s %-10s %-14s %s\n" "NAME" "PORT" "MODE" "AUTH" "STATUS"
+  printf "%-20s %-6s %-10s %-14s %-8s %s\n" "NAME" "PORT" "MODE" "AUTH" "VERSION" "STATUS"
   for row in "${rows[@]}"; do
-    IFS='|' read -r name port readonly_val has_bearer status image_outdated rate_max rate_window <<< "$row"
+    IFS='|' read -r name port readonly_val has_bearer status image_outdated rate_max rate_window version <<< "$row"
     if [[ "$readonly_val" == "ERROR" ]]; then
-      printf "%-20s %-6s %-10s %-14s %s\n" "$name" "$port" "ERROR" "ERROR" "$status"
+      printf "%-20s %-6s %-10s %-14s %-8s %s\n" "$name" "$port" "ERROR" "ERROR" "-" "$status"
       continue
     fi
     mode="read-write"
@@ -97,6 +101,6 @@ else
     auth="none"
     [[ "$has_bearer" == "true" ]] && auth="bearer token"
     [[ "$image_outdated" == "true" ]] && status="$status [image outdated - restart to pick up the rebuilt image]"
-    printf "%-20s %-6s %-10s %-14s %s\n" "$name" "$port" "$mode" "$auth" "$status"
+    printf "%-20s %-6s %-10s %-14s %-8s %s\n" "$name" "$port" "$mode" "$auth" "$version" "$status"
   done
 fi

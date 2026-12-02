@@ -55,12 +55,15 @@ import { createServer } from './server.js';
 // Load environment variables
 dotenv.config();
 
-// Read version from package.json
+// The release version (MAJOR.MINOR, for example "2.0") lives in the VERSION file at the repo root and is
+// copied into the image; package.json carries it as MAJOR.MINOR.0 because npm needs three parts.
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const versionFilePath = path.join(__dirname, '../../VERSION');
 const packageJsonPath = path.join(__dirname, '../../package.json');
-const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf-8'));
-const SERVER_VERSION = packageJson.version;
+const SERVER_VERSION = fs.existsSync(versionFilePath)
+  ? fs.readFileSync(versionFilePath, 'utf-8').trim()
+  : JSON.parse(fs.readFileSync(packageJsonPath, 'utf-8')).version;
 
 // Parse and validate configuration
 const appConfig = parseConfig();

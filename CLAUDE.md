@@ -19,6 +19,10 @@ npm test          # runs the build first (pretest), then jest
 
 `src/servers/auth.e2e.test.ts` starts `build/servers/index.js` on ports 13000-13003, so the build must exist; `npm test` takes care of that. `npm run test:watch` and `npm run test:coverage` skip the build, so run `npm run build` first.
 
+## Version
+
+`VERSION` (repo root) holds the release version as MAJOR.MINOR, for example `2.0`; tags are `v2.0`. Most releases are minor; a major release marks a breaking or far-reaching change. `package.json` and `package-lock.json` carry it as `MAJOR.MINOR.0` (npm needs three parts); a test fails if they drift. The server reports it in the MCP handshake and `/health`, and the image is built by `portal-manager/build-image.sh`, which sets the image version label and tags `:latest` and `:<version>`. `list-portals.sh` shows each portal's version. Releases are cut with the `/release` skill; do not edit the version by hand.
+
 ## Conventions
 
 - Add an entry under `## [Unreleased]` in `CHANGELOG.md` for each user-visible change.
