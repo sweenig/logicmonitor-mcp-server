@@ -1,6 +1,12 @@
 # Changelog
 
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases are minor, and a major release marks a breaking or far-reaching change.
+
 ## [Unreleased]
+- The server has a release version, `MAJOR.MINOR` (first cut: `v2.0`), kept in one place: the `VERSION` file at the repo root. The server reports it in the MCP handshake and the health and info responses; `package.json` and `package-lock.json` carry it as `MAJOR.MINOR.0` and a test fails if they drift. `portal-manager/build-image.sh` builds the image with the version as an `org.opencontainers.image.version` label and tags `:latest` and `:<version>` (`list-portals.sh`, `add-portal.sh` and `/deploy` use it), and `list-portals.sh` (and its `--json`) shows each running portal's version. The CHANGELOG has one `[Unreleased]` section, and a `/release` skill cuts a release: bump `VERSION`, date the CHANGELOG section, tag the merge `vX.Y` and push.
 - `get_widget_data` says when an alert widget has more rows than it returned. LogicMonitor returns at most 25 rows of an alert widget per call and signals more with a negative `total` (-26 for 25 rows); the rows looked complete (a "Down Collectors" widget showed 25 of 63). The result now has `moreRowsExist: true` and a `rowCapNote` pointing to `list_alerts` with the widget's own filters (from `get_widget`) and `autoPaginate: true`. A complete alert widget and other widget types are unchanged. The tool description states the limit.
 - `update_datasource` takes `scriptEdits` to change a few lines of the collection or discovery script without resending it: `[{field, find, replace, replaceAll?}]`, where `field` is `collectorAttribute.groovyScript` or `autoDiscoveryConfig.method.groovyScript` (`collection` / `discovery` also work). The saved script is read, the edits are applied in order, and the result is sent with the other script fields (and a PowerShell type) as saved. The match is exact and all-or-nothing: a `find` that is not found, or matches more than once without `replaceAll: true`, refuses the call with the match count and changes nothing; sending the same script in `collectorAttribute` / `autoDiscoveryConfig` as well is refused. The result lists `scriptEdits: [{field, replacements}]` instead of the script.
 - Exit code and response time datapoints for script DataSources. A datapoint with `rawDataFieldName` `exitCode` or `responseTime` (dataType 4, post-processor `none`, empty parameter) is filled by the collector, not parsed from the output. Checked live: `ExitCode` is the script's return value (`return 3` records 3, a normal end records 0); a script that throws, or that is killed for running too long, records No Data for every datapoint, so alert on a failed run with `alertForNoData`; `responseTime` is milliseconds for the whole script run (the same number for every batchscript instance); first values arrive about five polls after creation. `lm://knowledge/script-datasource` documents all of this and the exact datapoint shape, the `create_datasource` and `update_datasource` descriptions show it, and `update_datasource` is tested to keep both fields. `test_datasource` used to fill both datapoints with the script's whole text output; it now shows `ExitCode` from the collection script's return value and marks `responseTime` as not simulated.
@@ -32,20 +38,6 @@
 - Resource tools accept `resourceId` (and `resourceIds`) as an alias for `deviceId` (`deviceIds`); the device names stay canonical and win if both are given.
 - Portal rate limit is now configurable (`MCP_RATE_LIMIT_MAX`, `MCP_RATE_LIMIT_WINDOW_SECONDS`, `MCP_AUTH_RATE_LIMIT_MAX`) and visible: `/health` reports the limit and the busiest client's usage and reset time, the 429 body says it is the MCP server's limit (not LogicMonitor's) with limit, window and retry time, and `/health`/`/healthz` no longer count against it. Portal Manager: `edit-portal.sh --rate-limit-max/--rate-limit-window` and a Rate limit column in the web UI.
 
-## [v0.1.0] - 2025-12-04
-
-### 📦 Other Changes
-- Update changelog before release (71a4007)
-- Add important pagination note to API tool documentation (a72cb91)
-- Update modelcontextprotocol/sdk to 12.4.2 (d207e47)
-
-
-All notable changes to this project will be documented in this file.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-
-## [Unreleased]
 
 ### Added
 - `list_*` tools take `excludeFields` (comma-separated): those fields are removed from each returned item, for "everything except the heavy fields" (for example `excludeFields="collectorConf,wrapperConf,watchdogConf,sbproxyConf,websiteConf"` on `list_collectors` with `fields="*"`), which `fields` alone cannot express. It is applied after LogicMonitor responds, so it shortens the result but not the API call
@@ -129,6 +121,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `get_widget_data` with a lone `start` now ends at "now" (LogicMonitor rejected it with HTTP 400 "Invalid time range"), and a lone `end` is rejected with a clear error instead of being silently ignored by LogicMonitor (which returned the widget's default window ending now)
 - `update_resource_property` and `update_resource_group_property` can now add a property that doesn't exist yet. LogicMonitor's `PATCH .../properties/{name}` only updates existing properties (404 "Property(name=...) is not found"); on that specific 404 the tools now fall back to `POST .../properties`. Results include `action: "updated" | "created"`; other errors (including a missing device/group) are not retried. Tool descriptions now use the real `propertyName` parameter instead of `name`
 - `create_datasource` now supports `hasMultiInstances` (create-only in LogicMonitor); previously it was silently dropped, producing unusable single-instance DataSources. Defaults to `true` when `enableAutoDiscovery` is `true`; an explicit `false` is respected
+
+## [v0.1.0] - 2025-12-04
+
+### 📦 Other Changes
+- Update changelog before release (71a4007)
+- Add important pagination note to API tool documentation (a72cb91)
+- Update modelcontextprotocol/sdk to 12.4.2 (d207e47)
 
 ## [0.0.1] - Initial Release
 

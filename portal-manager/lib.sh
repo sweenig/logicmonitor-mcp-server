@@ -172,7 +172,7 @@ ensure_image_built() {
   local force="${1:-false}"
   if [[ "$force" == "true" ]] || ! docker image inspect "$IMAGE_TAG" > /dev/null 2>&1; then
     log_info "Building $IMAGE_TAG from $REPO_ROOT ..."
-    docker build -t "$IMAGE_TAG" "$REPO_ROOT" >&2
+    "$REPO_ROOT/portal-manager/build-image.sh" >&2
   fi
 }
 

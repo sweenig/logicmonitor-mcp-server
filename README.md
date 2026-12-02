@@ -218,8 +218,8 @@ npm run build
 git clone https://github.com/monitoringartist/logicmonitor-mcp-server.git
 cd logicmonitor-mcp-server
 
-# Build Docker image
-docker build -t logicmonitor-mcp-server .
+# Build Docker image (tags :latest and :<version>, version from the VERSION file)
+./portal-manager/build-image.sh
 
 # Or use Docker Compose
 cp env.example .env
