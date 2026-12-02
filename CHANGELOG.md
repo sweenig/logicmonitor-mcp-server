@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases are minor, and a major release marks a breaking or far-reaching change.
 
 ## [Unreleased]
+- The Portal Manager web UI shows each running portal's server version (for example `v2.0`) beside its status in the Container column; a container that predates the image version label shows a muted `v?`.
 
 ## [v2.0] - 2026-12-02
 - The server has a release version, `MAJOR.MINOR` (first cut: `v2.0`), kept in one place: the `VERSION` file at the repo root. The server reports it in the MCP handshake and the health and info responses; `package.json` and `package-lock.json` carry it as `MAJOR.MINOR.0` and a test fails if they drift. `portal-manager/build-image.sh` builds the image with the version as an `org.opencontainers.image.version` label and tags `:latest` and `:<version>` (`list-portals.sh`, `add-portal.sh` and `/deploy` use it), and `list-portals.sh` (and its `--json`) shows each running portal's version. The CHANGELOG has one `[Unreleased]` section, and a `/release` skill cuts a release: bump `VERSION`, date the CHANGELOG section, tag the merge `vX.Y` and push.
