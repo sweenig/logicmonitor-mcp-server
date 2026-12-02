@@ -3407,6 +3407,38 @@ describe('LogicMonitorHandlers', () => {
         expect(all.data.rows).toHaveLength(438);
         expect(all.truncated).toBeUndefined();
       });
+
+      it('says when an alert widget hit the 25-row limit (negative total) and points to list_alerts', async () => {
+        const items = Array.from({ length: 25 }, (_, i) => ({ id: `DS${i}` }));
+        mockClient.getWidgetData.mockResolvedValue({ type: 'alert', title: 'Down Collectors', total: -26, items } as any);
+
+        const result: any = await handlers.handleToolCall('get_widget_data', { widgetId: 1682 });
+        expect(result.items).toHaveLength(25);
+        expect(result.moreRowsExist).toBe(true);
+        expect(result.rowCapNote).toMatch(/first 25 rows/);
+        expect(result.rowCapNote).toContain('list_alerts');
+        expect(result.rowCapNote).toContain('autoPaginate');
+      });
+
+      it('keeps the cap note when the rows are also cut by maxRows', async () => {
+        const items = Array.from({ length: 25 }, (_, i) => ({ id: `DS${i}` }));
+        mockClient.getWidgetData.mockResolvedValue({ type: 'alert', total: -26, items } as any);
+
+        const result: any = await handlers.handleToolCall('get_widget_data', { widgetId: 1682, maxRows: 5 });
+        expect(result.items).toHaveLength(5);
+        expect(result.truncated).toBe(true);
+        expect(result.moreRowsExist).toBe(true);
+      });
+
+      it('adds no cap note to a complete alert widget or to other widget types', async () => {
+        const items = [{ id: 'DS1' }, { id: 'DS2' }];
+        mockClient.getWidgetData.mockResolvedValue({ type: 'alert', total: 2, items } as any);
+        expect(await handlers.handleToolCall('get_widget_data', { widgetId: 1 })).toEqual({ type: 'alert', total: 2, items });
+
+        mockClient.getWidgetData.mockResolvedValue({ type: 'dynamicTable', total: -3, items } as any);
+        const other: any = await handlers.handleToolCall('get_widget_data', { widgetId: 2 });
+        expect(other.moreRowsExist).toBeUndefined();
+      });
     });
   });
 

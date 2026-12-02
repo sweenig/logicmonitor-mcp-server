@@ -2812,6 +2812,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n- start/end: optional time range (epoch seconds). If both are omitted, uses the widget\'s own default timescale. If only start is given, end defaults to now. An end without a start is rejected (LogicMonitor would ignore it)' +
       '\n- format: optional response format' +
       '\n- maxRows: how many entries of the widget\'s largest list (table rows, series points) to return; by default as many as fit in about 40,000 characters. When more exist the result has truncated:true and a truncationNote with the total; pass a larger maxRows to get them' +
+      '\n- **Alert widgets are capped by LogicMonitor at 25 rows per call**, whatever maxRows is. A negative "total" (-26 for 25 rows) means more alerts exist; the result then has moreRowsExist:true and a rowCapNote. Get the full list with "list\\_alerts" using the widget\'s filters from "get\\_widget" and autoPaginate:true' +
       '\n\n**Large output:** a big table or NOC widget can return a very large result (a dynamic table of 438 rows was about 435,000 characters, and 500 rows of a collectors table about 500,000), which is why rows are capped by default. With a large maxRows, when the result is saved to a file, summarize it with jq on that file instead of reading it whole. ' +
       '\n\n**Related tools:** "get\\_widget" (configuration/definition instead of data), "list\\_widgets" (find widgetId).',
     annotations: {
