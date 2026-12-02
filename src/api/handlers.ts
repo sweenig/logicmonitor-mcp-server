@@ -335,6 +335,16 @@ function withoutScriptText(result: Record<string, any>): Record<string, any> {
   return copy;
 }
 
+const DASHBOARD_DESCRIPTION_MAX = 255;
+
+function checkDashboardDescription(description: unknown): void {
+  if (typeof description === 'string' && description.length > DASHBOARD_DESCRIPTION_MAX) {
+    throw new InvalidArgumentError(
+      `The dashboard description is ${description.length} characters; LogicMonitor allows at most ${DASHBOARD_DESCRIPTION_MAX}. Shorten it and retry.`
+    );
+  }
+}
+
 function privateInFolderError(): InvalidArgumentError {
   return new InvalidArgumentError(
     'A dashboard in a folder must be public: LogicMonitor keeps a private dashboard in the root group. Use sharable:true with groupId, or omit sharable.'
@@ -1701,6 +1711,7 @@ export class LogicMonitorHandlers {
           });
 
         case 'create_dashboard': {
+          checkDashboardDescription(args.description);
           const dashboard: any = {
             name: args.name,
           };
@@ -1721,6 +1732,7 @@ export class LogicMonitorHandlers {
 
         case 'update_dashboard': {
           const { dashboardId, ...dashboardData } = args;
+          checkDashboardDescription(dashboardData.description);
           if (dashboardData.widgetTokens !== undefined) dashboardData.widgetTokens = parseJsonArray(dashboardData.widgetTokens);
           if (dashboardData.sharable !== undefined) dashboardData.sharable = isTrue(dashboardData.sharable);
           if (dashboardData.defaultDashboardFilters !== undefined) dashboardData.defaultDashboardFilters = toDashboardFilters(dashboardData.defaultDashboardFilters);
