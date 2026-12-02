@@ -738,7 +738,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
         },
         description: {
           type: 'string',
-          description: 'New description',
+          description: 'New description. At most 255 characters; a longer text is refused before the API is called.',
         },
         disableAlerting: {
           type: 'boolean',
@@ -2411,7 +2411,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
         },
         description: {
           type: 'string',
-          description: 'Description of the dashboard',
+          description: 'Description of the dashboard. At most 255 characters; a longer text is refused before the API is called.',
         },
         groupId: {
           type: 'number',

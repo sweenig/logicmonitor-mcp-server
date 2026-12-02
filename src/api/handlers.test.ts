@@ -2912,6 +2912,23 @@ describe('LogicMonitorHandlers', () => {
       });
     });
 
+    describe('dashboard description limit', () => {
+      it('accepts 255 characters and refuses 256 on create and update', async () => {
+        mockClient.createDashboard.mockClear();
+        mockClient.updateDashboard.mockClear();
+        mockClient.createDashboard.mockResolvedValue({ id: 1 });
+        mockClient.updateDashboard.mockResolvedValue({ id: 1 });
+        await handlers.handleToolCall('create_dashboard', { name: 'd', description: 'a'.repeat(255) });
+        await handlers.handleToolCall('update_dashboard', { dashboardId: 1, description: 'a'.repeat(255) });
+        expect(mockClient.createDashboard).toHaveBeenCalledTimes(1);
+        expect(mockClient.updateDashboard).toHaveBeenCalledTimes(1);
+        await expect(handlers.handleToolCall('create_dashboard', { name: 'd', description: 'a'.repeat(256) })).rejects.toThrow(/256 characters.*at most 255/);
+        await expect(handlers.handleToolCall('update_dashboard', { dashboardId: 1, description: 'a'.repeat(256) })).rejects.toThrow(/256 characters.*at most 255/);
+        expect(mockClient.createDashboard).toHaveBeenCalledTimes(1);
+        expect(mockClient.updateDashboard).toHaveBeenCalledTimes(1);
+      });
+    });
+
     describe('update_dashboard folder', () => {
       it('moves a public dashboard, or a private one when sharable:true is passed', async () => {
         mockClient.updateDashboard.mockResolvedValue({ id: 1 });

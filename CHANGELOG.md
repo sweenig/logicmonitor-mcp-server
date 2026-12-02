@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases are minor, and a major release marks a breaking or far-reaching change.
 
 ## [Unreleased]
+- `create_dashboard` and `update_dashboard` refuse a `description` over 255 characters before calling LogicMonitor, naming the length and the limit. LogicMonitor answers with HTTP 500, which the server's generic suggestion presented as an outage to retry. The `description` schema text states the limit.
 - The Portal Manager web UI shows each running portal's server version (for example `v2.0`) beside its status in the Container column; a container that predates the image version label shows a muted `v?`.
 
 ## [v2.0] - 2026-12-02
