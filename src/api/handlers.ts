@@ -1863,11 +1863,20 @@ export class LogicMonitorHandlers {
           const capped = maxRows === undefined
             ? capRowsToSize(data, MAX_LIST_RESPONSE_CHARS)
             : capRows(data, Math.floor(maxRows));
-          if (!capped.truncated) return data;
+          // LogicMonitor returns at most 25 rows of an alert widget per call and reports a negative total
+          // (-(rows + 1)) when more exist; say so, because the rows look complete.
+          const items = (data as any).items;
+          const total = (data as any).total;
+          const lmCapped = (data as any).type === 'alert' && Array.isArray(items) && typeof total === 'number' && total < 0 && items.length === -total - 1;
+          const lmCapNote = lmCapped
+            ? `LogicMonitor returned only the first ${items.length} rows of this alert widget (its limit per call; the negative total means more exist). For the full list call list_alerts with the widget's own filters (see get_widget "filters": DataSource, datapoint, severity, cleared, acked) and autoPaginate: true.`
+            : undefined;
+          if (!capped.truncated) return lmCapNote ? { ...data, moreRowsExist: true, rowCapNote: lmCapNote } : data;
           return {
             ...(Array.isArray(capped.value) ? { data: capped.value } : capped.value),
             truncated: true,
             truncationNote: `Only the first ${capped.truncated.returned} of ${capped.truncated.total} entries of "${capped.truncated.path}" are shown. Raise maxRows (a large value returns everything) to see more.`,
+            ...(lmCapNote ? { moreRowsExist: true, rowCapNote: lmCapNote } : {}),
           };
         }
 
