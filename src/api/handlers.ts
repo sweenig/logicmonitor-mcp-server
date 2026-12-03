@@ -165,6 +165,16 @@ function filterFields<T extends Record<string, any>>(obj: T, fields: string[]): 
 /** test_datasource returns this many instances in full unless maxInstances says otherwise. */
 const DEFAULT_TEST_MAX_INSTANCES = 5;
 
+/** The alert fields get_widget_data keeps per row of an alert widget unless verbose; customColumns holds what the widget shows. */
+const ALERT_WIDGET_ROW_FIELDS = ['id', 'severity', 'startEpoch', 'monitorObjectName', 'instanceName', 'dataPointName', 'alertValue', 'acked', 'customColumns'];
+
+function compactAlertWidgetRow(row: any): any {
+  if (typeof row !== 'object' || row === null) return row;
+  const out: Record<string, unknown> = {};
+  for (const key of ALERT_WIDGET_ROW_FIELDS) if (key in row) out[key] = row[key];
+  return out;
+}
+
 /** test_datasource cuts each script's raw output to this many characters unless verbose. */
 const MAX_TEST_OUTPUT_CHARS = 2000;
 
@@ -1902,12 +1912,22 @@ export class LogicMonitorHandlers {
             format: args.format,
           });
           if (typeof data !== 'object' || data === null) return data;
+          // An alert widget row carries every alert field (three full group objects among them); by default keep
+          // the columns the widget shows. verbose:true returns the full rows.
+          const rawItems = (data as any).items;
+          const compactAlerts = (data as any).type === 'alert' && Array.isArray(rawItems) && !isTrue(args.verbose);
+          const shaped: any = compactAlerts
+            ? withoutNegativeTotal({
+                ...(data as any),
+                items: rawItems.map((row: any) => compactAlertWidgetRow(row)),
+              })
+            : data;
           // With no maxRows, keep as many rows as fit the list-response limit (a table row can be 2,000 characters).
           const maxRows = args.maxRows === undefined ? undefined : Number(args.maxRows);
           if (maxRows !== undefined && (!Number.isFinite(maxRows) || maxRows < 0)) return data;
           const capped = maxRows === undefined
-            ? capRowsToSize(data, MAX_LIST_RESPONSE_CHARS)
-            : capRows(data, Math.floor(maxRows));
+            ? capRowsToSize(shaped, MAX_LIST_RESPONSE_CHARS)
+            : capRows(shaped, Math.floor(maxRows));
           // LogicMonitor returns at most 25 rows of an alert widget per call and reports a negative total
           // (-(rows + 1)) when more exist; say so, because the rows look complete.
           const items = (data as any).items;
@@ -1916,7 +1936,7 @@ export class LogicMonitorHandlers {
           const lmCapNote = lmCapped
             ? `LogicMonitor returned only the first ${items.length} rows of this alert widget (its limit per call; the negative total means more exist). For the full list call list_alerts with the widget's own filters (see get_widget "filters": DataSource, datapoint, severity, cleared, acked) and autoPaginate: true.`
             : undefined;
-          if (!capped.truncated) return lmCapNote ? { ...data, moreRowsExist: true, rowCapNote: lmCapNote } : data;
+          if (!capped.truncated) return lmCapNote ? { ...shaped, moreRowsExist: true, rowCapNote: lmCapNote } : shaped;
           return {
             ...(Array.isArray(capped.value) ? { data: capped.value } : capped.value),
             truncated: true,
