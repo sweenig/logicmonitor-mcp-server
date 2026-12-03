@@ -2616,6 +2616,76 @@ describe('LogicMonitorHandlers', () => {
           expect.objectContaining({ autoPaginate: true, maxPages: 4, summarize: true }));
       });
 
+      describe('empty results', () => {
+        const empty = { dataPoints: ['a'], values: [], time: [], nextPageParams: '' };
+        const call = () => handlers.handleToolCall('get_resource_instance_data', { deviceId: 1, deviceDataSourceId: 2, instanceId: 3 });
+
+        it('hints that the instance never collected', async () => {
+          mockClient.getDeviceDataSourceInstanceData.mockResolvedValue(empty);
+          mockClient.listDeviceDataSourceInstances.mockResolvedValue({ items: [{ id: 3, lastCollectedTime: 0 }], total: 1 });
+          mockClient.getDeviceDataSourceInstanceData.mockResolvedValueOnce(empty).mockResolvedValueOnce(empty);
+
+          const result: any = await call();
+
+          expect(result.hint).toMatch(/never collected.*five polls/s);
+          expect(result.values).toEqual([]);
+          expect(mockClient.listDeviceDataSourceInstances).toHaveBeenCalledWith(1, 2,
+            expect.objectContaining({ filter: 'id:3' }));
+        });
+
+        it('hints at the last collection time when the instance has collected', async () => {
+          mockClient.getDeviceDataSourceInstanceData.mockResolvedValue(empty);
+          mockClient.listDeviceDataSourceInstances.mockResolvedValue({ items: [{ id: 3, lastCollectedTime: 1794930000 }], total: 1 });
+
+          const result: any = await call();
+
+          expect(result.hint).toContain('1794930000');
+          expect(result.hint).toContain('window may have no samples');
+        });
+
+        it('does not claim never collected when lastCollectedTime is 0 but recent samples exist', async () => {
+          mockClient.getDeviceDataSourceInstanceData
+            .mockResolvedValueOnce(empty)
+            .mockResolvedValueOnce({ dataPoints: ['a'], values: [[1]], time: [1796313737000] });
+          mockClient.listDeviceDataSourceInstances.mockResolvedValue({ items: [{ id: 3, lastCollectedTime: 0 }], total: 1 });
+
+          const result: any = await call();
+
+          expect(result.hint).toContain('none in the requested start/end window');
+          expect(result.hint).toContain('1796313737000');
+          expect(result.hint).not.toContain('never collected');
+        });
+
+        it('hints for a summarized result with no samples', async () => {
+          mockClient.getDeviceDataSourceInstanceData.mockResolvedValue({ samples: 0, datapoints: {} });
+          mockClient.listDeviceDataSourceInstances.mockResolvedValue({ items: [{ id: 3, lastCollectedTime: 0 }], total: 1 });
+
+          const result: any = await call();
+
+          expect(result.hint).toContain('never collected');
+        });
+
+        it('still returns the empty result when the lookup fails', async () => {
+          mockClient.getDeviceDataSourceInstanceData.mockResolvedValue(empty);
+          mockClient.listDeviceDataSourceInstances.mockRejectedValue(new Error('boom'));
+
+          const result: any = await call();
+
+          expect(result).toEqual(empty);
+        });
+
+        it('adds no hint and does no lookup when samples are returned', async () => {
+          const data = { dataPoints: ['a'], values: [[1]], time: [1794930000000], nextPageParams: '' };
+          mockClient.getDeviceDataSourceInstanceData.mockResolvedValue(data);
+          mockClient.listDeviceDataSourceInstances.mockClear();
+
+          const result: any = await call();
+
+          expect(result).toEqual(data);
+          expect(mockClient.listDeviceDataSourceInstances).not.toHaveBeenCalled();
+        });
+      });
+
       it('should convert epoch milliseconds to seconds', async () => {
         mockClient.getDeviceDataSourceInstanceData.mockResolvedValue({});
 

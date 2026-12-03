@@ -2214,6 +2214,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n\n**Example:** Get last hour CPU data: start=Math.floor(Date.now()/1000)-3600, end=Math.floor(Date.now()/1000) ' +
       '\n\n**Time range tips:** If start and end are both omitted, returns about the last hour (one hour ending now). Max range: 1 year. Use shorter ranges for better performance. ' +
       '\n\n**Partial results:** The API returns about 500 samples (newest first) per call. If older data exists the response includes truncated:true and a truncationNote explaining how to get the rest - never assume a long range was fully covered unless truncated is absent. Omitting "datapoints" returns every datapoint, which can be large; filter or use summarize. Sample timestamps in "time" are epoch milliseconds.' +
+      '\n\n**Empty results:** When no samples come back the result carries a "hint" saying why: the instance has never collected (first values arrive about five polls after a DataSource is created or changed), or it has samples (or last collected at a given time) and only the start/end window is empty. No hint is added when samples are returned.' +
       '\n\n**Related tools:** "list\\_resource\\_datasources", "list\\_resource\\_instances".',
     annotations: {
       title: 'Get time-series metric data',

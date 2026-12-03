@@ -464,6 +464,34 @@ export class LogicMonitorHandlers {
    * edits that do not match exactly once, and a call that also sends the whole script for the same field.
    * Returns what changed, for the result.
    */
+  /**
+   * Why get_resource_instance_data came back with no samples. Best effort: a failed lookup
+   * returns undefined so the (empty) result is still delivered.
+   */
+  private async explainEmptyInstanceData(deviceId: number, deviceDataSourceId: number, instanceId: number): Promise<string | undefined> {
+    try {
+      const instances: any = await this.client.listDeviceDataSourceInstances(deviceId, deviceDataSourceId, {
+        fields: 'id,lastCollectedTime', filter: `id:${instanceId}`, size: 1,
+      });
+      const instance = (instances?.items ?? []).find((i: any) => i.id === instanceId);
+      if (!instance || typeof instance.lastCollectedTime !== 'number') return undefined;
+      if (instance.lastCollectedTime === 0) {
+        // lastCollectedTime can stay 0 on instances that do have data (seen on script DataSources),
+        // so look for recent samples before claiming it never collected.
+        const recent: any = await this.client.getDeviceDataSourceInstanceData(deviceId, deviceDataSourceId, instanceId, {});
+        const times: number[] = Array.isArray(recent?.time) ? recent.time : [];
+        if (times.length > 0) {
+          const newest = Math.max(...times);
+          return `This instance has samples (the newest at ${new Date(newest).toISOString()}, epoch ms ${newest}) but none in the requested start/end window; widen or move the window. Its lastCollectedTime reads 0 even so, so do not rely on that field.`;
+        }
+        return 'This instance has never collected (lastCollectedTime is 0 and the last hour has no samples), so there is nothing to return yet. The first values usually arrive about five polls after a DataSource is created or changed; retry then.';
+      }
+      return `This instance last collected at ${new Date(instance.lastCollectedTime * 1000).toISOString()} (epoch ${instance.lastCollectedTime}); the requested start/end window may have no samples. Widen or move the window to include that time.`;
+    } catch {
+      return undefined;
+    }
+  }
+
   private async applyScriptEditsToUpdate(
     dataSourceId: number,
     rawEdits: unknown,
@@ -1666,8 +1694,8 @@ export class LogicMonitorHandlers {
           return capConfigVersion(config, args.maxChars ?? MAX_CONFIG_CHARS, args.maxDiffLines ?? MAX_CONFIG_DIFF_LINES);
         }
 
-        case 'get_resource_instance_data':
-          return await this.client.getDeviceDataSourceInstanceData(
+        case 'get_resource_instance_data': {
+          const data: any = await this.client.getDeviceDataSourceInstanceData(
             args.deviceId,
             args.deviceDataSourceId,
             args.instanceId,
@@ -1681,6 +1709,11 @@ export class LogicMonitorHandlers {
               summarize: args.summarize,
             },
           );
+          const noSamples = data && (data.samples === 0 || (Array.isArray(data.values) && data.values.length === 0));
+          if (!noSamples) return data;
+          const hint = await this.explainEmptyInstanceData(args.deviceId, args.deviceDataSourceId, args.instanceId);
+          return hint ? { ...data, hint } : data;
+        }
 
         // Dashboards
         case 'list_dashboards': {
