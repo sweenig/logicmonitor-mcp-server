@@ -1695,7 +1695,16 @@ export class LogicMonitorHandlers {
               autoPaginate: args.autoPaginate,
             },
           );
-          return { ...versions, collection: target.collection };
+          let collection = target.collection;
+          // lastCollectedTime can read 0 on an instance that has data, so a stored version outranks it.
+          if (collection?.status === 'never' && (versions?.items?.length ?? 0) > 0) {
+            collection = {
+              ...collection,
+              status: 'unknown',
+              summary: 'lastCollectedTime reads 0, but this instance has stored config versions, so it has collected; LogicMonitor leaves that field at 0 on some instances. Judge collection from the versions (pollTimestamp is when the config last changed) and alertStatus.',
+            };
+          }
+          return { ...versions, collection };
         }
 
         case 'get_resource_config': {
