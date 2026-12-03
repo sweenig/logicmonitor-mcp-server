@@ -3517,6 +3517,39 @@ describe('LogicMonitorHandlers', () => {
         expect(result.moreRowsExist).toBe(true);
       });
 
+      it('returns compact rows for an alert widget by default and the full rows with verbose', async () => {
+        const row = (i: number) => ({
+          id: `DS${i}`, severity: 3, startEpoch: 1000 + i, monitorObjectName: `host${i}`, instanceName: 'inst',
+          dataPointName: 'dp', alertValue: '5', acked: false, customColumns: [{ name: 'Owner', value: `o${i}` }],
+          monitorObjectGroups: [{ id: 1, name: 'g', fullPath: 'a/b' }], internalId: 'x', rule: 'r',
+        });
+        const items = Array.from({ length: 3 }, (_, i) => row(i));
+        mockClient.getWidgetData.mockResolvedValue({ type: 'alert', total: 3, items } as any);
+
+        const compact: any = await handlers.handleToolCall('get_widget_data', { widgetId: 1788 });
+        expect(compact.total).toBe(3);
+        expect(compact.items).toHaveLength(3);
+        expect(Object.keys(compact.items[0]).sort()).toEqual(
+          ['acked', 'alertValue', 'customColumns', 'dataPointName', 'id', 'instanceName', 'monitorObjectName', 'severity', 'startEpoch'],
+        );
+        expect(compact.items[2].customColumns).toEqual([{ name: 'Owner', value: 'o2' }]);
+
+        const verbose: any = await handlers.handleToolCall('get_widget_data', { widgetId: 1788, verbose: 'true' });
+        expect(verbose.items[0]).toEqual(items[0]);
+      });
+
+      it('drops a negative total from compact alert rows and keeps the more-rows note', async () => {
+        const items = Array.from({ length: 25 }, (_, i) => ({ id: `DS${i}`, monitorObjectGroups: [{ id: i }] }));
+        mockClient.getWidgetData.mockResolvedValue({ type: 'alert', total: -26, items } as any);
+
+        const result: any = await handlers.handleToolCall('get_widget_data', { widgetId: 1788 });
+        expect(result.total).toBeUndefined();
+        expect(result.count).toBe(25);
+        expect(result.totalNote).toBeDefined();
+        expect(result.moreRowsExist).toBe(true);
+        expect(result.items[0]).toEqual({ id: 'DS0' });
+      });
+
       it('adds no cap note to a complete alert widget or to other widget types', async () => {
         const items = [{ id: 'DS1' }, { id: 'DS2' }];
         mockClient.getWidgetData.mockResolvedValue({ type: 'alert', total: 2, items } as any);
