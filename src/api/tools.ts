@@ -2064,6 +2064,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n- Use this tool to list instances and get instanceId' +
       '\n- Use "get\\_resource\\_instance\\_data" with instanceId to get actual metrics' +
       '\n\n**Important:** LogicMonitor may return a negative "total" value due to a known upstream API limitation - this does not mean the request failed. Never use "total" to count or check for results; check the length of the "items" array instead, and use pagination (size/offset) or autoPaginate: true to retrieve all items across pages. ' +
+      '\n\n**lastCollectedTime can be wrong:** it can read 0 on an instance that does have data (seen on a script DataSource and on SNMP instances), so 0 does not prove the instance never collected. Confirm with "get\\_resource\\_instance\\_data" before concluding there is no data. ' +
       '\n\n**Related tools:** "list\\_resource\\_datasources" (first step), "get\\_resource\\_instance\\_data" (get metrics).',
     annotations: {
       title: 'List datasource instances',
@@ -2091,7 +2092,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
   {
     name: 'list_resource_configs',
     description: 'List the collected config versions (history) of a ConfigSource instance on a resource/device in LogicMonitor (LM) monitoring. ' +
-      '\n\n**Returns:** {items, total, collection}. "collection" answers "how long since this resource collected the config?": status "never" (no instance, or an instance that never collected), "ok", or "overdue" (no collection for more than twice the ConfigSource\'s collection interval), with lastCollectedTime (epoch seconds), lastCollectedAt, secondsSinceCollected, collectIntervalSeconds, alertStatus and a plain-language summary. "items" is one entry per collected version, newest first: id (pass it to "get\\_resource\\_config"), version, pollTimestamp, configStatus, changeStatus, comparedWith (the version it differs from), configErrMsg. The config text and diff are NOT included by default (they are large); name them in "fields" or fetch one version with "get\\_resource\\_config". ' +
+      '\n\n**Returns:** {items, total, collection}. "collection" answers "how long since this resource collected the config?": status "never" (no instance, or an instance that never collected; reported as "unknown" instead when the instance reads lastCollectedTime 0 but has stored versions), "ok", or "overdue" (no collection for more than twice the ConfigSource\'s collection interval), with lastCollectedTime (epoch seconds), lastCollectedAt, secondsSinceCollected, collectIntervalSeconds, alertStatus and a plain-language summary. "items" is one entry per collected version, newest first: id (pass it to "get\\_resource\\_config"), version, pollTimestamp, configStatus, changeStatus, comparedWith (the version it differs from), configErrMsg. The config text and diff are NOT included by default (they are large); name them in "fields" or fetch one version with "get\\_resource\\_config". ' +
       '\n\n**When to use:** ' +
       '\n- See when a config last changed and how many versions exist' +
       '\n- Find the previous version to compare with the current one' +
@@ -5386,6 +5387,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n- status: Collection status (normal vs error) ' +
       '\n- alertStatus: Any active alerts from this datasource ' +
       '\n- stopMonitoring: Whether datasource is disabled on this resource/device ' +
+      '\n\n**Do not trust a zero collection time:** if you ask for lastCollectedTime it can read 0 on an instance that has data; confirm with "get\\_resource\\_instance\\_data". ' +
       '\n\n**Workflow:** Use "list\\_resource\\_datasources" to find deviceDataSourceId, then use this tool for detailed status. ' +
       '\n\n**Related tools:** "list\\_resource\\_datasources" (find datasource), "list\\_resource\\_instances" (get instances), "update\\_resource\\_datasource" (enable/disable).',
     annotations: {

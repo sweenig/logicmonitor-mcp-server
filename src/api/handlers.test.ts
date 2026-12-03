@@ -2444,6 +2444,17 @@ describe('LogicMonitorHandlers', () => {
         expect((await callWithIds()).collection.status).toBe('never');
       });
 
+      it('does not report never when lastCollectedTime is 0 but config versions exist', async () => {
+        mockClient.listDeviceConfigSourceConfigs.mockResolvedValue({ items: [{ id: 'abc', version: 1 }], total: 1 });
+        mockClient.listDeviceDataSourceInstances.mockResolvedValue({ items: [{ id: 3, dataSourceId: 9, lastCollectedTime: 0 }], total: 1 });
+
+        const result = await callWithIds();
+
+        expect(result.collection.status).toBe('unknown');
+        expect(result.collection.summary).toContain('stored config versions');
+        expect(result.items).toHaveLength(1);
+      });
+
       it('gives the age without a verdict when the collection interval cannot be read', async () => {
         mockClient.getConfigSource.mockRejectedValue(new Error('no access'));
         mockClient.listDeviceConfigSourceConfigs.mockResolvedValue({ items: [], total: 0 });
