@@ -548,6 +548,16 @@ describe('getLogicMonitorTools', () => {
         names.forEach(n => expect(ro).not.toContain(n));
       });
 
+      it('should include topologysource write tools, hidden from read-only servers', () => {
+        const tools = getLogicMonitorTools(false);
+        const names = ['create_topologysource', 'update_topologysource', 'delete_topologysource'];
+        names.forEach(n => expect(tools.find(t => t.name === n)?.annotations?.readOnlyHint).toBe(false));
+        expect(tools.find(t => t.name === 'create_topologysource')?.inputSchema.required).toEqual(['name', 'appliesTo']);
+        const ro = getLogicMonitorTools(true).map(t => t.name);
+        expect(ro).toEqual(expect.arrayContaining(['list_topologysources', 'get_topologysource']));
+        names.forEach(n => expect(ro).not.toContain(n));
+      });
+
       it('should include configsource management tools with correct read-only classification', () => {
         const tools = getLogicMonitorTools(false);
         const names = ['get_configsource_scripts', 'update_configsource', 'delete_configsource'];

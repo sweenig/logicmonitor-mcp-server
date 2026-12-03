@@ -8768,6 +8768,132 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
     },
   },
 
+  // TopologySource Tools
+  {
+    name: 'list_topologysources',
+    description: 'List all TopologySources in LogicMonitor (LM) monitoring. ' +
+      '\n\n**Returns:** Array of TopologySources with: id, name, description, appliesTo logic, scriptType, group. ' +
+      '\n\n**What are TopologySources:** LogicModules whose script runs against matching resources and prints **edges** (from/to pairs), which LogicMonitor draws as a topology map (read a resource\'s map with "get\\_topology"). Every from/to is an external resource id (ERI), not a name you make up: an edge only draws when both ends match the ERI of a resource or instance. ' +
+      '\n\n**Important:** LogicMonitor may return a negative "total" value due to a known upstream API limitation - this does not mean the request failed. Check the length of the "items" array instead, and use pagination (size/offset) or autoPaginate: true to retrieve all items across pages. ' +
+      '\n\n**Related tools:** "get\\_topologysource" (full script/details), "get\\_topology" (a resource\'s map).',
+    annotations: {
+      title: 'List TopologySources',
+      readOnlyHint: true,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...paginationSchema,
+        ...filterSchema,
+        ...fieldsSchema,
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'get_topologysource',
+    description: 'Get a TopologySource by its ID in LogicMonitor (LM) monitoring. ' +
+      '\n\n**Returns:** Complete TopologySource details: name, description, appliesTo, group, collectionMethod, collectInterval and collectorAttribute (the script body is collectorAttribute.groovyScript; use fields \"*\" to get it). ' +
+      '\n\n**Workflow:** Use "list\\_topologysources" to find topologySourceId, then read the script here (collectorAttribute.groovyScript). ' +
+      '\n\n**Related tools:** "list\\_topologysources", "create\\_topologysource", "update\\_topologysource", "delete\\_topologysource".',
+    annotations: {
+      title: 'Get TopologySource details',
+      readOnlyHint: true,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        topologySourceId: { type: 'number', description: 'The ID of the TopologySource to retrieve' },
+        ...fieldsSchema,
+      },
+      additionalProperties: false,
+      required: ['topologySourceId'],
+    },
+  },
+  {
+    name: 'create_topologysource',
+    description: 'Create a new TopologySource LogicModule in LogicMonitor (LM) monitoring. ' +
+      '\n\n**Returns:** The created TopologySource object, including its new "id". ' +
+      '\n\n**When to use:** Ship a topology script without pasting it into the portal UI. ' +
+      '\n\n**What the script must print:** edges only, each end an ERI. Do not invent vertices with made-up ids: nothing maps. Instances get their ERI from Active Discovery output (the discovery line ends ####predef.externalResourceID=...&predef.externalResourceType=...); a resource\'s own ERI needs a PropertySource (an addERI_* one) that prints predef.externalResourceID and predef.externalResourceType (and the raw ERI array LogicMonitor\'s own addERI_* sources emit). Model the script on a built-in source: read one with "get\\_topologysource" using fields "*". ' +
+      '\n\n**Timing:** collection runs on collectInterval (3600 seconds by default) and there is no way to force a run, so a change can take up to an hour to show on the map. Lower collectInterval while developing. ' +
+      '\n\n**Collection methods:** "script" (default; a Groovy or PowerShell script) or "property" (no script: "properties" is a JSON array string mapping a resource property that lists related ERIs to an edge type). ' +
+      '\n\n**Script storage:** the API nests the script in collectorAttribute (groovyScript for Groovy and PowerShell alike, scriptType "embed"/"powerShell"); pass flat "script", "scriptType", "properties" and "manualConnections" and the tool nests them. A "script" source with no script text, or a "property" source with no "properties", is refused. ' +
+      '\n\n**Related tools:** "get\\_topologysource" (model a new one on an existing one), "update\\_topologysource", "delete\\_topologysource", "get\\_topology".',
+    annotations: {
+      title: 'Create TopologySource',
+      readOnlyHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Internal name of the TopologySource (no spaces, e.g. "Topology_MyApp")' },
+        description: { type: 'string', description: 'What the TopologySource maps (which relationships it reports)' },
+        appliesTo: { type: 'string', description: 'AppliesTo expression selecting the resources it runs on (e.g. "hasCategory(\"MyApp\")")' },
+        group: { type: 'string', description: 'TopologySource group name' },
+        technology: { type: 'string', description: 'Free-text notes on the monitored technology/setup requirements' },
+        tags: { type: 'string', description: 'Comma-separated tags' },
+        collectionMethod: { type: 'string', description: 'How the topology is collected: "script" (default on create; a Groovy or PowerShell script) or "property" (maps a resource property listing related resources to edges; give "properties" instead of a script).' },
+        collectInterval: { type: 'number', description: 'Collection interval in seconds (for example 3600)' },
+        scriptType: { type: 'string', description: 'Script language: "embed" (Groovy, the default) or "powerShell" (any case is accepted). Stored in collectorAttribute.scriptType.' },
+        script: { type: 'string', description: 'The script body (collectionMethod "script"), Groovy or PowerShell to match scriptType. It prints edges (from/to ERIs), not vertices. Stored in collectorAttribute.groovyScript.' },
+        properties: { type: 'string', description: 'collectionMethod "property" only: JSON array string of mappings, each with propertyName, propertyType ("array"), edgeType, isIncomingOrOutgoing ("incoming"/"outgoing") and jsonPropertyField. Stored in collectorAttribute.properties.' },
+        manualConnections: { type: 'string', description: 'Manual connections definition, stored in collectorAttribute.manualConnections' },
+      },
+      additionalProperties: false,
+      required: ['name', 'appliesTo'],
+    },
+  },
+  {
+    name: 'update_topologysource',
+    description: 'Update an existing TopologySource in LogicMonitor (LM) monitoring. Partial update: only the fields you send change. ' +
+      '\n\n**Returns:** The updated TopologySource object. ' +
+      '\n\n**Script storage:** same as "create\\_topologysource": send "script", "scriptType", "properties" or "manualConnections" flat; the tool reads the current collectorAttribute and merges them in, so the fields you leave out are kept. ' +
+      '\n\n**Related tools:** "get\\_topologysource" (read the current definition first), "delete\\_topologysource".',
+    annotations: {
+      title: 'Update TopologySource',
+      readOnlyHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        topologySourceId: { type: 'number', description: 'The ID of the TopologySource to update' },
+        name: { type: 'string', description: 'Internal name of the TopologySource (no spaces, e.g. "Topology_MyApp")' },
+        description: { type: 'string', description: 'What the TopologySource maps (which relationships it reports)' },
+        appliesTo: { type: 'string', description: 'AppliesTo expression selecting the resources it runs on (e.g. "hasCategory(\"MyApp\")")' },
+        group: { type: 'string', description: 'TopologySource group name' },
+        technology: { type: 'string', description: 'Free-text notes on the monitored technology/setup requirements' },
+        tags: { type: 'string', description: 'Comma-separated tags' },
+        collectionMethod: { type: 'string', description: 'How the topology is collected: "script" (default on create; a Groovy or PowerShell script) or "property" (maps a resource property listing related resources to edges; give "properties" instead of a script).' },
+        collectInterval: { type: 'number', description: 'Collection interval in seconds (for example 3600)' },
+        scriptType: { type: 'string', description: 'Script language: "embed" (Groovy, the default) or "powerShell" (any case is accepted). Stored in collectorAttribute.scriptType.' },
+        script: { type: 'string', description: 'The script body (collectionMethod "script"), Groovy or PowerShell to match scriptType. It prints edges (from/to ERIs), not vertices. Stored in collectorAttribute.groovyScript.' },
+        properties: { type: 'string', description: 'collectionMethod "property" only: JSON array string of mappings, each with propertyName, propertyType ("array"), edgeType, isIncomingOrOutgoing ("incoming"/"outgoing") and jsonPropertyField. Stored in collectorAttribute.properties.' },
+        manualConnections: { type: 'string', description: 'Manual connections definition, stored in collectorAttribute.manualConnections' },
+      },
+      additionalProperties: false,
+      required: ['topologySourceId'],
+    },
+  },
+  {
+    name: 'delete_topologysource',
+    description: 'Delete a TopologySource LogicModule from LogicMonitor (LM) monitoring. ' +
+      '\n\n**⚠️ Warning:** The topology maps it drew stop updating. Check "get\\_topologysource" before deleting. ' +
+      '\n\n**Related tools:** "get\\_topologysource", "update\\_topologysource" (alternative: narrow appliesTo).',
+    annotations: {
+      title: 'Delete TopologySource',
+      readOnlyHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        topologySourceId: { type: 'number', description: 'The ID of the TopologySource to delete' },
+      },
+      additionalProperties: false,
+      required: ['topologySourceId'],
+    },
+  },
+
   // Topology
   {
     name: 'get_topology',

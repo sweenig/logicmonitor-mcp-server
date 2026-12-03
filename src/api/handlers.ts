@@ -21,6 +21,7 @@ import { extractDataSourceScripts, extractConfigSourceScripts } from '../utils/h
 import { toEpochSeconds, toEpochMillis } from '../utils/helpers/epoch.js';
 import { curateDataSource, compactDataPoint } from '../utils/helpers/datasource-view.js';
 import { parseScriptEdits, applyScriptEdits, editedFields, COLLECTION_SCRIPT_FIELD, DISCOVERY_SCRIPT_FIELD } from '../utils/helpers/script-edits.js';
+import { buildTopologySourceBody, touchesCollectorAttribute } from '../utils/helpers/topologysource-payload.js';
 import { buildPropertySourceBody } from '../utils/helpers/propertysource-payload.js';
 import { normalizeCollectorAttribute, normalizeAutoDiscoveryConfig, mergeAutoDiscoveryConfig, mergeCollectorAttribute, isPowerShellType, fillDatapointsFromSaved, mergeDatapointPatch, findDroppedDatapoints, findDroppedConfigChecks } from '../utils/helpers/datasource-payload.js';
 import { parseDiscoveryOutput, evaluateDatapoints, stripReturnHeader, datapointWarnings, describeScriptRun } from '../utils/helpers/datasource-test.js';
@@ -121,6 +122,11 @@ const DEFAULT_CONFIGSOURCE_FIELDS = [
 ];
 
 const DEFAULT_PROPERTYSOURCE_FIELDS = [
+  'id', 'name', 'description', 'appliesTo', 'group',
+  'scriptType', 'version', 'lineageId',
+];
+
+const DEFAULT_TOPOLOGYSOURCE_FIELDS = [
   'id', 'name', 'description', 'appliesTo', 'group',
   'scriptType', 'version', 'lineageId',
 ];
@@ -2550,6 +2556,49 @@ export class LogicMonitorHandlers {
 
         case 'delete_propertysource':
           return await this.client.deletePropertySource(args.propertySourceId);
+
+        // TopologySources
+        case 'list_topologysources': {
+          const result = await this.client.listTopologySources({
+            size: args.size,
+            offset: args.offset,
+            filter: args.filter,
+            fields: args.fields,
+            autoPaginate: args.autoPaginate,
+          });
+
+          if (args.fields) {
+            return result;
+          }
+
+          return {
+            ...result,
+            items: result.items.map((topologysource: any) =>
+              filterFields(topologysource, DEFAULT_TOPOLOGYSOURCE_FIELDS),
+            ),
+          };
+        }
+
+        case 'get_topologysource':
+          return await this.client.getTopologySource(args.topologySourceId, {
+            fields: args.fields,
+          });
+
+        case 'create_topologysource':
+          return await this.client.createTopologySource(buildTopologySourceBody(args, true));
+
+        case 'update_topologysource': {
+          const { topologySourceId, ...fields } = args;
+          let existingAttribute: Record<string, any> | undefined;
+          if (touchesCollectorAttribute(fields)) {
+            const current = await this.client.getTopologySource(topologySourceId, { fields: 'collectorAttribute' });
+            existingAttribute = current?.collectorAttribute;
+          }
+          return await this.client.updateTopologySource(topologySourceId, buildTopologySourceBody(fields, false, existingAttribute));
+        }
+
+        case 'delete_topologysource':
+          return await this.client.deleteTopologySource(args.topologySourceId);
 
         // Device Properties
         case 'list_resource_properties': {

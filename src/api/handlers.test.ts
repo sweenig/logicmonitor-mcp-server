@@ -113,6 +113,11 @@ describe('LogicMonitorHandlers', () => {
       createConfigSource: jest.fn(),
       updateConfigSource: jest.fn(),
       deleteConfigSource: jest.fn(),
+      listTopologySources: jest.fn(),
+      getTopologySource: jest.fn(),
+      createTopologySource: jest.fn(),
+      updateTopologySource: jest.fn(),
+      deleteTopologySource: jest.fn(),
       createPropertySource: jest.fn(),
       updatePropertySource: jest.fn(),
       deletePropertySource: jest.fn(),
@@ -4593,6 +4598,67 @@ describe('LogicMonitorHandlers', () => {
         await expect(handlers.handleToolCall('delete_configsource', { configSourceId: 999 }))
           .rejects.toThrow('404 Not Found');
       });
+    });
+  });
+
+  describe('TopologySources', () => {
+    it('lists topologysources with the default fields', async () => {
+      mockClient.listTopologySources.mockResolvedValue({ items: [{ id: 1, name: 't', groovyScript: 'x' }], total: 1 });
+      const result = await handlers.handleToolCall('list_topologysources', {});
+      expect(result.items).toEqual([{ id: 1, name: 't' }]);
+    });
+
+    it('gets a topologysource', async () => {
+      mockClient.getTopologySource.mockResolvedValue({ id: 1, name: 't' });
+      const result = await handlers.handleToolCall('get_topologysource', { topologySourceId: 1 });
+      expect(mockClient.getTopologySource).toHaveBeenCalledWith(1, { fields: undefined });
+      expect(result).toEqual({ id: 1, name: 't' });
+    });
+
+    it('creates a script source with the script nested in collectorAttribute', async () => {
+      mockClient.createTopologySource.mockResolvedValue({ id: 9 });
+      await handlers.handleToolCall('create_topologysource', {
+        name: 'T', appliesTo: 'true()', collectInterval: 3600, script: 'println 1',
+      });
+      expect(mockClient.createTopologySource).toHaveBeenCalledWith({
+        name: 'T', appliesTo: 'true()', collectInterval: 3600, collectionMethod: 'script',
+        collectorAttribute: expect.objectContaining({ name: 'script', scriptType: 'embed', groovyScript: 'println 1' }),
+      });
+    });
+
+    it('spells PowerShell as powerShell and refuses a missing script or properties', async () => {
+      mockClient.createTopologySource.mockResolvedValue({ id: 9 });
+      await handlers.handleToolCall('create_topologysource', { name: 'T', appliesTo: 'true()', scriptType: 'powershell', script: 'x' });
+      expect(mockClient.createTopologySource).toHaveBeenCalledWith(expect.objectContaining({
+        collectorAttribute: expect.objectContaining({ scriptType: 'powerShell' }),
+      }));
+      await expect(handlers.handleToolCall('create_topologysource', { name: 'T', appliesTo: 'true()' }))
+        .rejects.toThrow('needs its Groovy or PowerShell text');
+      await expect(handlers.handleToolCall('create_topologysource', { name: 'T', appliesTo: 'true()', collectionMethod: 'property' }))
+        .rejects.toThrow('needs "properties"');
+    });
+
+    it('updates top-level fields without reading the current source', async () => {
+      mockClient.updateTopologySource.mockResolvedValue({ id: 9 });
+      await handlers.handleToolCall('update_topologysource', { topologySourceId: 9, description: 'd' });
+      expect(mockClient.getTopologySource).not.toHaveBeenCalled();
+      expect(mockClient.updateTopologySource).toHaveBeenCalledWith(9, { description: 'd' });
+    });
+
+    it('merges a new script into the current collectorAttribute on update', async () => {
+      mockClient.getTopologySource.mockResolvedValue({ collectorAttribute: { name: 'script', groovyScript: 'old', scriptType: 'embed', properties: '', linuxScript: 'keep' } });
+      mockClient.updateTopologySource.mockResolvedValue({ id: 9 });
+      await handlers.handleToolCall('update_topologysource', { topologySourceId: 9, script: 'new' });
+      expect(mockClient.getTopologySource).toHaveBeenCalledWith(9, { fields: 'collectorAttribute' });
+      expect(mockClient.updateTopologySource).toHaveBeenCalledWith(9, {
+        collectorAttribute: expect.objectContaining({ groovyScript: 'new', scriptType: 'embed', linuxScript: 'keep' }),
+      });
+    });
+
+    it('deletes a topologysource', async () => {
+      mockClient.deleteTopologySource.mockResolvedValue({});
+      await handlers.handleToolCall('delete_topologysource', { topologySourceId: 9 });
+      expect(mockClient.deleteTopologySource).toHaveBeenCalledWith(9);
     });
   });
 
