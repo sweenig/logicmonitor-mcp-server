@@ -21,7 +21,7 @@ npm test          # runs the build first (pretest), then jest
 
 ## Version
 
-`VERSION` (repo root) holds the release version as MAJOR.MINOR, for example `2.0`; tags are `v2.0`. Most releases are minor; a major release marks a breaking or far-reaching change. `package.json` and `package-lock.json` carry it as `MAJOR.MINOR.0` (npm needs three parts); a test fails if they drift. The server reports it in the MCP handshake and `/health`, and the image is built by `portal-manager/build-image.sh`, which sets the image version label and tags `:latest` and `:<version>`. `list-portals.sh` shows each portal's version. Releases are cut with the `/release` skill; do not edit the version by hand.
+`VERSION` (repo root) holds the release version as MAJOR.MINOR, for example `2.0`; tags are `v2.0`. Most releases are minor; a major release marks a breaking or far-reaching change. `package.json` and `package-lock.json` carry it as `MAJOR.MINOR.0` (npm needs three parts); a test fails if they drift. The server reports it in the MCP handshake and `/health`, and the image is built by `portal-manager/build-image.sh`, which sets the image version label and tags `:latest` and `:<version>`. `list-portals.sh` shows each portal's version. Releases are cut with the `/release-lm-mcp` skill; do not edit the version by hand.
 
 ## Conventions
 
