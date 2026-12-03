@@ -620,6 +620,8 @@ The server provides 158 tools for comprehensive LogicMonitor operations. Tools a
 - `create_dashboard` - Create new dashboard
 - `update_dashboard` - Modify dashboard
 - `delete_dashboard` - Delete dashboard
+- `export_dashboard` - Export a dashboard and its widgets as portable JSON (the UI export format)
+- `import_dashboard` - Import an exported dashboard into a dashboard group
 - `create_widget` - Create a new widget on a dashboard
 - `update_widget` - Modify a widget
 - `find_widgets_using_datasource` - Find the widgets whose settings name a DataSource (e.g. after renaming it)

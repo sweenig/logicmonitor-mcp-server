@@ -2,6 +2,9 @@
  * Tests for LogicMonitor API Handlers
  */
 
+import fsp from 'fs/promises';
+import os from 'os';
+import path from 'path';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { LogicMonitorHandlers, looksLikePermissionDenial, looksLikeValidationMessage } from './handlers.js';
 import { LogicMonitorClient } from './client.js';
@@ -2942,6 +2945,172 @@ describe('LogicMonitorHandlers', () => {
         });
 
         expect(result).toEqual(mockDashboard);
+      });
+    });
+
+    describe('export_dashboard and import_dashboard', () => {
+      const exportFile = {
+        type: 'dashboard', name: 'Santa', description: 'd',
+        widgets: [
+          { position: { col: 1, row: 1, sizex: 2, sizey: 3 }, config: { name: 'A', type: 'html', version: 2 } },
+          { position: { col: 3, row: 1, sizex: 4, sizey: 3 }, config: { name: 'B', type: 'bigNumber', version: 2 } },
+        ],
+      };
+
+      // import_dashboard lists the dashboard afterwards to make sure every widget it created is still there
+      beforeEach(() => {
+        mockClient.listWidgets.mockResolvedValue({ items: [{ id: 1 }, { id: 201 }, { id: 202 }] } as any);
+      });
+
+      it('export_dashboard returns the UI export shape with the layout inside each widget', async () => {
+        mockClient.getDashboard.mockResolvedValue({ id: 9, name: 'Santa', widgetsConfig: { '11': { col: 1, row: 1, sizex: 2, sizey: 3 } } } as any);
+        mockClient.listWidgets.mockResolvedValue({ items: [{ id: 11 }] } as any);
+        mockClient.getWidget.mockResolvedValue({ id: 11, dashboardId: 9, name: 'A', type: 'html' } as any);
+
+        const result: any = await handlers.handleToolCall('export_dashboard', { dashboardId: 9 });
+
+        expect(mockClient.listWidgets).toHaveBeenCalledWith({ dashboardId: 9, size: 300, autoPaginate: true });
+        expect(result.widgetCount).toBe(1);
+        expect(result.dashboard.widgets[0]).toEqual({ position: { col: 1, row: 1, sizex: 2, sizey: 3 }, config: { name: 'A', type: 'html', version: 2 } });
+      });
+
+      it('export_dashboard writes a file, and refuses to replace one without overwrite', async () => {
+        const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'dash-'));
+        const filePath = path.join(dir, 'out.json');
+        mockClient.getDashboard.mockResolvedValue({ id: 9, name: 'Santa', widgetsConfig: {} } as any);
+        mockClient.listWidgets.mockResolvedValue({ items: [] } as any);
+
+        const result: any = await handlers.handleToolCall('export_dashboard', { dashboardId: 9, filePath });
+        expect(result.filePath).toBe(filePath);
+        expect(JSON.parse(await fsp.readFile(filePath, 'utf-8')).name).toBe('Santa');
+        await expect(handlers.handleToolCall('export_dashboard', { dashboardId: 9, filePath })).rejects.toThrow(/already exists/);
+        await expect(handlers.handleToolCall('export_dashboard', { dashboardId: 9, filePath, overwrite: 'true' })).resolves.toBeDefined();
+        await fsp.rm(dir, { recursive: true });
+      });
+
+      it.each(['relative.json', '/tmp/x.txt'])('export_dashboard and import_dashboard refuse the path %s', async (filePath) => {
+        await expect(handlers.handleToolCall('export_dashboard', { dashboardId: 9, filePath })).rejects.toThrow(/absolute path ending in .json/);
+        await expect(handlers.handleToolCall('import_dashboard', { filePath, groupId: 1 })).rejects.toThrow(/absolute path ending in .json/);
+      });
+
+      it('import_dashboard creates the dashboard and widgets, then sets the layout from the new widget ids', async () => {
+        mockClient.createDashboard.mockResolvedValue({ id: 100 } as any);
+        mockClient.createWidget.mockResolvedValueOnce({ id: 201 } as any).mockResolvedValueOnce({ id: 202 } as any);
+        mockClient.updateDashboard.mockResolvedValue({} as any);
+
+        const result: any = await handlers.handleToolCall('import_dashboard', { dashboard: exportFile, groupId: 562 });
+
+        expect(mockClient.createDashboard).toHaveBeenCalledWith(expect.objectContaining({ name: 'Santa', groupId: 562, sharable: true }));
+        expect(mockClient.createWidget).toHaveBeenNthCalledWith(1, { name: 'A', type: 'html', version: 2, dashboardId: 100 });
+        expect(mockClient.updateDashboard).toHaveBeenCalledWith(100, {
+          widgetsConfig: { '201': { col: 1, row: 1, sizex: 2, sizey: 3 }, '202': { col: 3, row: 1, sizex: 4, sizey: 3 } },
+        });
+        expect(result).toEqual({ imported: true, dashboardId: 100, groupId: 562, name: 'Santa', createdWidgets: 2, failedWidgets: [] });
+      });
+
+      it('import_dashboard reads JSON text, takes a new name, and finds the group by name', async () => {
+        mockClient.listDashboardGroups.mockResolvedValue({ items: [{ id: 77, name: 'WEE' }] } as any);
+        mockClient.createDashboard.mockResolvedValue({ id: 100 } as any);
+        mockClient.createWidget.mockResolvedValue({ id: 1 } as any);
+
+        await handlers.handleToolCall('import_dashboard', { dashboard: JSON.stringify(exportFile), groupName: 'WEE', name: 'Copy' });
+
+        expect(mockClient.listDashboardGroups).toHaveBeenCalledWith(expect.objectContaining({ filter: 'name:"WEE"' }));
+        expect(mockClient.createDashboard).toHaveBeenCalledWith(expect.objectContaining({ name: 'Copy', groupId: 77 }));
+      });
+
+      it('import_dashboard needs one source and one group, and names ambiguous groups', async () => {
+        await expect(handlers.handleToolCall('import_dashboard', { groupId: 1 })).rejects.toThrow(/exactly one of dashboard/);
+        await expect(handlers.handleToolCall('import_dashboard', { dashboard: exportFile })).rejects.toThrow(/groupId or groupName/);
+        await expect(handlers.handleToolCall('import_dashboard', { dashboard: exportFile, groupId: 1, groupName: 'x' })).rejects.toThrow(/not both/);
+        await expect(handlers.handleToolCall('import_dashboard', { dashboard: { name: 'x' }, groupId: 1 })).rejects.toThrow(/no widgets list/);
+        mockClient.listDashboardGroups.mockResolvedValue({ items: [{ id: 1, name: 'WEE', fullPath: 'A/WEE' }, { id: 2, name: 'WEE', fullPath: 'B/WEE' }] } as any);
+        await expect(handlers.handleToolCall('import_dashboard', { dashboard: exportFile, groupName: 'WEE' })).rejects.toThrow(/More than one.*A\/WEE \(1\).*B\/WEE \(2\)/);
+        expect(mockClient.createDashboard).not.toHaveBeenCalled();
+      });
+
+      it('import_dashboard refuses a private dashboard in a folder', async () => {
+        await expect(handlers.handleToolCall('import_dashboard', { dashboard: exportFile, groupId: 5, sharable: false })).rejects.toThrow(/public|sharable/i);
+        expect(mockClient.createDashboard).not.toHaveBeenCalled();
+      });
+
+      it('import_dashboard deletes the new dashboard when a widget fails, and says which', async () => {
+        mockClient.createDashboard.mockResolvedValue({ id: 100 } as any);
+        mockClient.createWidget.mockResolvedValueOnce({ id: 201 } as any).mockRejectedValueOnce(new Error('bad datasource'));
+        mockClient.deleteDashboard.mockResolvedValue({} as any);
+
+        const result: any = await handlers.handleToolCall('import_dashboard', { dashboard: exportFile, groupId: 562 });
+
+        expect(mockClient.deleteDashboard).toHaveBeenCalledWith(100);
+        expect(mockClient.updateDashboard).not.toHaveBeenCalled();
+        expect(result).toMatchObject({ imported: false, rolledBack: true, createdWidgets: 1, failedWidgets: [{ widget: 'B (bigNumber)', error: 'bad datasource' }] });
+      });
+
+      it('import_dashboard reports what LogicMonitor said about a failed widget', async () => {
+        mockClient.createDashboard.mockResolvedValue({ id: 100 } as any);
+        mockClient.createWidget.mockRejectedValue(new LogicMonitorApiError('LogicMonitor API Error: 400', { status: 400, errorCode: 1400, errorMessage: 'Unsupported widget type zzz', path: '/dashboard/widgets' }));
+        mockClient.deleteDashboard.mockResolvedValue({} as any);
+
+        const result: any = await handlers.handleToolCall('import_dashboard', { dashboard: exportFile, groupId: 562 });
+
+        expect(result.failedWidgets[0].error).toBe('HTTP 400 Unsupported widget type zzz (LM Error 1400) [/dashboard/widgets]');
+      });
+
+      it('import_dashboard warns when a saved map id resolves to a different map on the target portal', async () => {
+        const mapFile = {
+          type: 'dashboard', name: 'Maps',
+          widgets: [{ position: { col: 1, row: 1, sizex: 3, sizey: 3 }, config: { name: 'Team', type: 'savedMap', savedMapId: 2, savedMapName: 'SANTA', savedMapGroupName: 'WEE', version: 2 } }],
+        };
+        mockClient.createDashboard.mockResolvedValue({ id: 100 } as any);
+        mockClient.createWidget.mockResolvedValue({ id: 201, savedMapName: 'RTT Lab Testing', savedMapGroupName: 'DF_Testing' } as any);
+        mockClient.updateDashboard.mockResolvedValue({} as any);
+
+        const result: any = await handlers.handleToolCall('import_dashboard', { dashboard: mapFile, groupId: 1 });
+
+        expect(result.imported).toBe(true);
+        expect(result.warnings).toHaveLength(1);
+        expect(result.warnings[0]).toMatch(/"SANTA".*"WEE".*"RTT Lab Testing".*"DF_Testing".*saved map id 2/);
+      });
+
+      it('import_dashboard reads the saved map back when the create response lacks its name, and stays quiet when it matches', async () => {
+        const mapFile = {
+          type: 'dashboard', name: 'Maps',
+          widgets: [{ position: { col: 1, row: 1, sizex: 3, sizey: 3 }, config: { name: 'Team', type: 'savedMap', savedMapId: 2, savedMapName: 'SANTA', savedMapGroupName: 'WEE', version: 2 } }],
+        };
+        mockClient.createDashboard.mockResolvedValue({ id: 100 } as any);
+        mockClient.createWidget.mockResolvedValue({ id: 201 } as any);
+        mockClient.getWidget.mockResolvedValue({ id: 201, savedMapName: 'SANTA', savedMapGroupName: 'WEE' } as any);
+        mockClient.updateDashboard.mockResolvedValue({} as any);
+
+        const result: any = await handlers.handleToolCall('import_dashboard', { dashboard: mapFile, groupId: 1 });
+
+        expect(mockClient.getWidget).toHaveBeenCalledWith(201);
+        expect(result).not.toHaveProperty('warnings');
+      });
+
+      it('import_dashboard treats a widget that is not on the dashboard afterwards as a failure and rolls back', async () => {
+        mockClient.createDashboard.mockResolvedValue({ id: 100 } as any);
+        mockClient.createWidget.mockResolvedValueOnce({ id: 201 } as any).mockResolvedValueOnce({ id: 202 } as any);
+        mockClient.listWidgets.mockResolvedValue({ items: [{ id: 201 }] } as any);
+        mockClient.deleteDashboard.mockResolvedValue({} as any);
+
+        const result: any = await handlers.handleToolCall('import_dashboard', { dashboard: exportFile, groupId: 562 });
+
+        expect(mockClient.listWidgets).toHaveBeenCalledWith({ dashboardId: 100, size: 300, autoPaginate: true });
+        expect(mockClient.deleteDashboard).toHaveBeenCalledWith(100);
+        expect(result).toMatchObject({ imported: false, rolledBack: true, createdWidgets: 1, failedWidgets: [{ widget: 'B', error: 'created, but it is not on the dashboard afterwards' }] });
+      });
+
+      it('import_dashboard keeps the partial dashboard with keepPartial', async () => {
+        mockClient.createDashboard.mockResolvedValue({ id: 100 } as any);
+        mockClient.createWidget.mockResolvedValueOnce({ id: 201 } as any).mockRejectedValueOnce(new Error('bad datasource'));
+        mockClient.updateDashboard.mockResolvedValue({} as any);
+
+        const result: any = await handlers.handleToolCall('import_dashboard', { dashboard: exportFile, groupId: 562, keepPartial: 'true' });
+
+        expect(mockClient.deleteDashboard).not.toHaveBeenCalled();
+        expect(mockClient.updateDashboard).toHaveBeenCalledWith(100, { widgetsConfig: { '201': { col: 1, row: 1, sizex: 2, sizey: 3 } } });
+        expect(result).toMatchObject({ imported: false, dashboardId: 100, createdWidgets: 1 });
       });
     });
 

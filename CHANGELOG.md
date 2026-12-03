@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.10] - 2026-12-03
+- New tools `export_dashboard` and `import_dashboard` move a dashboard between portals. `export_dashboard` writes the dashboard and all its widgets in the format the LogicMonitor UI writes on Export (layout inside each widget, no portal ids, data referred to by name), inline or to an absolute `.json` path, with warnings for anything that cannot move (a saved map widget's id). `import_dashboard` takes that JSON or file, from either tool or from the UI, and a target group by id or name; it creates the dashboard and widgets and sets the layout from the new widget ids. If any widget fails it deletes the new dashboard and reports which widget failed and why (`keepPartial: true` keeps it). It reports a widget LogicMonitor refuses (for example one that reads a DataSource missing on the target portal; the UI import drops those silently), a widget that is not on the dashboard afterwards, and a saved map widget whose id resolves to a different map on the target portal.
+
 ## [v2.9] - 2026-12-03
 - New MCP resource `lm://knowledge/text-widget-javascript` explains how to build a dashboard `text` widget whose HTML and JavaScript call the LogicMonitor REST API as the signed-in viewer (no API token in the widget): the `create_widget` / `update_widget` shape (`type: "text"`, `config.content`, stored as sent), the CSRF handshake, paging on the returned count (`total` is unreliable), escaping API values, two complete examples (a table of sub-groups and a computed count) and the cautions (read-only calls, everyone who opens the dashboard runs the script, rate limits, shared or embedded links). The `create_widget` and `update_widget` descriptions point to it; a test parses the example scripts.
 

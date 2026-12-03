@@ -33,6 +33,9 @@ import { getLogicMonitorTools } from './tools.js';
 import { applyAlertThresholds, withParsedThreshold } from '../utils/helpers/alert-thresholds.js';
 import { describeAlertIntervals, datapointIntervalWarnings, anyOccurrenceWarning } from '../utils/helpers/alert-intervals.js';
 import { planNestedFields, projectResult, capRows, capRowsToSize, capText, compactRoles } from '../utils/helpers/output-limits.js';
+import { buildDashboardExport, buildWidgetsConfig, parseDashboardImport, type WidgetPosition } from '../utils/helpers/dashboard-transfer.js';
+import fs from 'fs/promises';
+import path from 'path';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { LogicMonitorApiError } from '../utils/core/lm-error.js';
 import { MCPError, ErrorCodes, ErrorSuggestions, InvalidArgumentError, createMCPError } from '../utils/core/error-handler.js';
@@ -399,6 +402,143 @@ function toDashboardFilters(value: unknown): { defaultDashboardFilterDetails: an
       }
       return { name: filter.name, alias: filter.alias ?? '', type: filter.type, label: filter.label ?? '' };
     }),
+  };
+}
+
+/** A dashboard file is read and written only as an absolute .json path, so the tool cannot be pointed at other files. */
+function checkDashboardFilePath(filePath: unknown): string {
+  if (typeof filePath !== 'string' || !path.isAbsolute(filePath) || path.extname(filePath).toLowerCase() !== '.json') {
+    throw new InvalidArgumentError('filePath must be an absolute path ending in .json.');
+  }
+  return filePath;
+}
+
+async function exportDashboard(client: LogicMonitorClient, args: any): Promise<any> {
+  const filePath = args.filePath === undefined ? undefined : checkDashboardFilePath(args.filePath);
+  const dashboard: any = await client.getDashboard(args.dashboardId);
+  const listed: any = await client.listWidgets({ dashboardId: args.dashboardId, size: 300, autoPaginate: true });
+  const widgets: any[] = [];
+  for (const item of listed?.items ?? []) widgets.push(await client.getWidget(item.id));
+
+  const { file, warnings } = buildDashboardExport(dashboard, widgets);
+  const text = JSON.stringify(file, null, 2);
+  if (filePath === undefined) {
+    return { dashboard: file, widgetCount: file.widgets.length, warnings };
+  }
+  if (!isTrue(args.overwrite)) {
+    const exists = await fs.access(filePath).then(() => true, () => false);
+    if (exists) throw new InvalidArgumentError(`${filePath} already exists. Pass overwrite:true to replace it.`);
+  }
+  await fs.writeFile(filePath, text, 'utf-8');
+  return { filePath, widgetCount: file.widgets.length, warnings };
+}
+
+async function resolveDashboardGroup(client: LogicMonitorClient, args: any): Promise<number> {
+  if (args.groupId !== undefined && args.groupName !== undefined) {
+    throw new InvalidArgumentError('Pass groupId or groupName, not both.');
+  }
+  if (args.groupId !== undefined) return Number(args.groupId);
+  if (args.groupName === undefined) {
+    throw new InvalidArgumentError('Name the target dashboard group with groupId or groupName (use groupId 1 for the root group).');
+  }
+  const found: any = await client.listDashboardGroups({ filter: `name:"${escapeFilterValue(String(args.groupName))}"`, size: 50 } as any);
+  const matches = (found?.items ?? []).filter((group: any) => group.name === args.groupName);
+  if (matches.length === 0) throw new InvalidArgumentError(`No dashboard group named "${args.groupName}". Use list_dashboard_groups to find it.`);
+  if (matches.length > 1) {
+    const where = matches.map((group: any) => `${group.fullPath ?? group.name} (${group.id})`).join(', ');
+    throw new InvalidArgumentError(`More than one dashboard group is named "${args.groupName}": ${where}. Pass groupId.`);
+  }
+  return matches[0].id;
+}
+
+async function importDashboard(client: LogicMonitorClient, args: any): Promise<any> {
+  if ((args.dashboard === undefined) === (args.filePath === undefined)) {
+    throw new InvalidArgumentError('Pass exactly one of dashboard (the exported JSON) or filePath.');
+  }
+  let source: unknown = args.dashboard;
+  if (args.filePath !== undefined) {
+    source = await fs.readFile(checkDashboardFilePath(args.filePath), 'utf-8');
+  }
+  let parsed;
+  try {
+    parsed = parseDashboardImport(source);
+  } catch (error) {
+    throw new InvalidArgumentError((error as Error).message);
+  }
+  const groupId = await resolveDashboardGroup(client, args);
+  const sharable = args.sharable === undefined ? true : isTrue(args.sharable);
+  if (inFolder(groupId) && !sharable) throw privateInFolderError();
+
+  const body: any = {
+    ...parsed.dashboard,
+    name: args.name ?? parsed.dashboard.name,
+    groupId,
+    sharable: inFolder(groupId) ? true : sharable,
+  };
+  const dashboard: any = await client.createDashboard(body);
+
+  const created: Array<{ id: number; name: string; position: WidgetPosition }> = [];
+  const failures: Array<{ widget: string; error: string }> = [];
+  const warnings: string[] = [];
+  for (const { position, config } of parsed.widgets) {
+    try {
+      const widget: any = await client.createWidget({ ...config, dashboardId: dashboard.id });
+      created.push({ id: widget.id, name: config.name, position });
+      if (config.type === 'savedMap' && config.savedMapName !== undefined) {
+        // LogicMonitor keeps the savedMapId and quietly shows whatever map has that id on this portal
+        const actual: any = widget.savedMapName === undefined ? await client.getWidget(widget.id) : widget;
+        if (actual?.savedMapName !== config.savedMapName || actual?.savedMapGroupName !== config.savedMapGroupName) {
+          warnings.push(
+            `Widget "${config.name}" is a saved map: the file names "${config.savedMapName}" (group "${config.savedMapGroupName}") but this portal shows "${actual?.savedMapName}" (group "${actual?.savedMapGroupName}") for saved map id ${config.savedMapId}. Point it at the right map in the UI.`
+          );
+        }
+      }
+    } catch (error) {
+      failures.push({ widget: `${config.name} (${config.type})`, error: error instanceof LogicMonitorApiError ? error.toMCPError() : error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  // LogicMonitor's own UI import silently drops widgets whose DataSource is missing; make sure none went missing here
+  if (created.length > 0) {
+    const listed: any = await client.listWidgets({ dashboardId: dashboard.id, size: 300, autoPaginate: true });
+    const present = new Set((listed?.items ?? []).map((item: any) => item.id));
+    for (let i = created.length - 1; i >= 0; i--) {
+      if (!present.has(created[i].id)) {
+        failures.push({ widget: created[i].name, error: 'created, but it is not on the dashboard afterwards' });
+        created.splice(i, 1);
+      }
+    }
+  }
+
+  if (failures.length > 0 && !isTrue(args.keepPartial)) {
+    let rolledBack = true;
+    try {
+      await client.deleteDashboard(dashboard.id);
+    } catch {
+      rolledBack = false;
+    }
+    return {
+      imported: false,
+      dashboardId: dashboard.id,
+      rolledBack,
+      createdWidgets: created.length,
+      failedWidgets: failures,
+      ...(warnings.length > 0 ? { warnings } : {}),
+      note: rolledBack
+        ? 'At least one widget could not be created, so the new dashboard was deleted. Fix the failures, or pass keepPartial:true to keep what was built.'
+        : `At least one widget could not be created and the new dashboard ${dashboard.id} could not be deleted; delete it with delete_dashboard.`,
+    };
+  }
+
+  await client.updateDashboard(dashboard.id, { widgetsConfig: buildWidgetsConfig(created) });
+  return {
+    imported: failures.length === 0,
+    dashboardId: dashboard.id,
+    groupId,
+    name: body.name,
+    createdWidgets: created.length,
+    failedWidgets: failures,
+    ...(warnings.length > 0 ? { warnings } : {}),
   };
 }
 
@@ -1817,6 +1957,12 @@ export class LogicMonitorHandlers {
           }
           return await this.client.updateDashboard(dashboardId, dashboardData);
         }
+
+        case 'export_dashboard':
+          return await exportDashboard(this.client, args);
+
+        case 'import_dashboard':
+          return await importDashboard(this.client, args);
 
         case 'delete_dashboard':
           return await this.client.deleteDashboard(args.dashboardId);
