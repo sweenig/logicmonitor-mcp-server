@@ -1390,6 +1390,39 @@ export class LogicMonitorClient {
     return this.request<LMResponse<any>>('DELETE', `/setting/configsources/${configSourceId}`);
   }
 
+  // TopologySources
+  async listTopologySources(params?: {
+    size?: number;
+    offset?: number;
+    filter?: string;
+    fields?: string;
+    autoPaginate?: boolean;
+  }) {
+    const { autoPaginate = false, ...otherParams } = params || {};
+    const cleanedParams = this.cleanParams(otherParams);
+
+    if (autoPaginate) {
+      return this.paginateAll<any>('/setting/topologysources', cleanedParams);
+    }
+    return this.request<LMListResponse<any>>('GET', '/setting/topologysources', undefined, cleanedParams);
+  }
+
+  async getTopologySource(topologySourceId: number, params?: { fields?: string }) {
+    return this.request<LMResponse<any>>('GET', `/setting/topologysources/${topologySourceId}`, undefined, params);
+  }
+
+  async createTopologySource(topologySource: any) {
+    return this.request<LMResponse<any>>('POST', '/setting/topologysources', topologySource);
+  }
+
+  async updateTopologySource(topologySourceId: number, topologySource: any) {
+    return this.request<LMResponse<any>>('PATCH', `/setting/topologysources/${topologySourceId}`, topologySource);
+  }
+
+  async deleteTopologySource(topologySourceId: number) {
+    return this.request<LMResponse<any>>('DELETE', `/setting/topologysources/${topologySourceId}`);
+  }
+
   // PropertySources
   async listPropertySources(params?: {
     size?: number;
