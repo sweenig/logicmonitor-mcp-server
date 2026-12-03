@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import { LogicMonitorHandlers, looksLikePermissionDenial } from './handlers.js';
+import { LogicMonitorHandlers, looksLikePermissionDenial, looksLikeValidationMessage } from './handlers.js';
 import { LogicMonitorClient } from './client.js';
 import { LogicMonitorApiError } from '../utils/core/lm-error.js';
 import { MCPError } from '../utils/core/error-handler.js';
@@ -5064,6 +5064,47 @@ describe('LogicMonitorHandlers', () => {
         expect(looksLikePermissionDenial('The token has expired')).toBe(true);
         expect(looksLikePermissionDenial('Please delete all websites and subfolers in this folder first.')).toBe(false);
         expect(looksLikePermissionDenial('The collector is in use')).toBe(false);
+      });
+    });
+
+    describe('HTTP 500 handling', () => {
+      const serverError = (message: string) => new LogicMonitorApiError('API Error', {
+        status: 500, errorCode: 1500, errorMessage: message, errorDetail: null, path: '/dashboard/dashboards', duration: 5,
+      });
+
+      it('shows a validation message sent as HTTP 500 as that message, with no wait-and-retry advice', async () => {
+        mockClient.createDashboard.mockRejectedValue(serverError('The dashboards description can contain up to 255 characters'));
+
+        const error: any = await handlers.handleToolCall('create_dashboard', { name: 'd' }).catch(e => e);
+
+        expect(error).toBeInstanceOf(MCPError);
+        expect(error.code).toBe('INVALID_PARAMETERS');
+        expect(error.message).toBe('The dashboards description can contain up to 255 characters');
+        const text = (error.suggestions ?? []).join(' ');
+        expect(text).toContain('The dashboards description can contain up to 255 characters');
+        expect(text).toMatch(/not an outage/);
+        expect(text).toMatch(/retrying the same input will fail/);
+        expect(text).not.toMatch(/experiencing issues|Wait a few moments/);
+      });
+
+      it('keeps the retry advice for a 500 with no message or an infrastructure message', async () => {
+        for (const message of ['', 'Internal Server Error', 'Service temporarily unavailable, please try again']) {
+          mockClient.createDashboard.mockRejectedValue(serverError(message));
+
+          const error: any = await handlers.handleToolCall('create_dashboard', { name: 'd' }).catch(e => e);
+
+          expect(error.code).toBe('API_REQUEST_FAILED');
+          expect((error.suggestions ?? []).join(' ')).toMatch(/Wait a few moments and retry/);
+        }
+      });
+
+      it('classifies messages', () => {
+        expect(looksLikeValidationMessage('The dashboards name can contain up to 128 characters')).toBe(true);
+        expect(looksLikeValidationMessage('Name cannot be empty')).toBe(true);
+        expect(looksLikeValidationMessage('Invalid value for field appliesTo')).toBe(true);
+        expect(looksLikeValidationMessage('Internal Server Error')).toBe(false);
+        expect(looksLikeValidationMessage('Request timed out')).toBe(false);
+        expect(looksLikeValidationMessage('')).toBe(false);
       });
     });
 

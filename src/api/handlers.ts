@@ -325,6 +325,16 @@ export function looksLikePermissionDenial(message: string): boolean {
   return /permission|privilege|authori[sz]|forbidden|access (is )?denied|not allowed to|token|\brole\b|rbac|credential/i.test(message);
 }
 
+/**
+ * True when a 5xx message from LogicMonitor reads as a validation failure (it answers some of those with
+ * HTTP 500, for example "The dashboards name can contain up to 128 characters"), not as an outage.
+ * Messages that read as infrastructure trouble never count.
+ */
+export function looksLikeValidationMessage(message: string): boolean {
+  if (/internal server error|service unavailable|bad gateway|gateway time-?out|timed? ?out|temporar|try again|unexpected|overload|unavailable/i.test(message)) return false;
+  return /can contain up to|cannot (be|contain|exceed|have)|can ?not be (empty|blank|null)|must (be|not|contain|have|start|end)|(is|are) (required|invalid|not valid|not allowed)|invalid|too (long|short|many|few)|exceeds?|at (most|least) \d|already exists?|duplicate|not allowed|required/i.test(message);
+}
+
 /** A groupId other than the root group (1) puts the dashboard in a folder. */
 function inFolder(groupId: unknown): boolean {
   if (groupId === undefined || groupId === null || groupId === '') return false;
@@ -3573,6 +3583,15 @@ export class LogicMonitorHandlers {
           'Omit start/end to get the default recent window',
         ];
       }
+    }
+    // Validation errors that LogicMonitor reports as 5xx (the request is wrong, not the service)
+    else if (httpStatus >= 500 && lmError && looksLikeValidationMessage(lmError)) {
+      code = ErrorCodes.INVALID_PARAMETERS;
+      suggestions = [
+        `LogicMonitor rejected the request: ${lmError.trim()}`,
+        'This is a validation error that LogicMonitor reports as HTTP 500, not an outage: retrying the same input will fail again',
+        'Change the value the message names, then retry',
+      ];
     }
     // Server errors (5xx)
     else if (httpStatus >= 500) {
