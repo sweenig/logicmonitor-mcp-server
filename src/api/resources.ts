@@ -109,6 +109,13 @@ export const LM_RESOURCES: LMResource[] = [
     mimeType: 'text/markdown',
   },
   {
+    uri: 'lm://knowledge/text-widget-javascript',
+    name: 'Text widgets with HTML and JavaScript that call the LogicMonitor API as the signed-in user',
+    description: 'How to put HTML and JavaScript in a dashboard widget of type "text" so a script pulls data from the LogicMonitor REST API with the viewer\'s own session (no API token in the widget) and renders it as a table or a number: the exact create_widget / update_widget shape (type "text", config.content), what is stored as sent, the CSRF handshake (GET /santaba/rest/functions/dummy with X-CSRF-Token: Fetch, then X-Version 3 and credentials same-origin), paging on the returned count because "total" is unreliable, escaping API values, two complete examples (a table of sub-groups and a computed count), and limits and cautions (read-only calls, everyone who opens the dashboard runs the script, rate limits, shared or embedded links). ' +
+      'Read this before building a text widget that calls the API, or when a custom dashboard view is needed that the stock widget types cannot show.',
+    mimeType: 'text/markdown',
+  },
+  {
     uri: 'lm://knowledge/active-discovery-status',
     name: 'Checking the status of an Active Discovery run (queued, running, done, empty, failed)',
     description: 'How to tell whether an Active Discovery run started, finished, found nothing or failed after "schedule_resource_discovery", which returns an empty acknowledgement: use the collector debug commands "!adlist h=<host> ds=<DataSource>" (status WAITING, EXECUTING, DONE, FAILED or EMPTY, last update time, error message) and "!adetail <task id>" through "execute_debug_command". ' +
@@ -154,6 +161,7 @@ const FILE_RESOURCES: Record<string, string> = {
   'lm://knowledge/property-driven-discovery': 'knowledge/property-driven-discovery.md',
   'lm://knowledge/dynamic-groups-and-auto-properties': 'knowledge/dynamic-groups-and-auto-properties.md',
   'lm://knowledge/dashboards-and-widgets': 'knowledge/dashboards-and-widgets.md',
+  'lm://knowledge/text-widget-javascript': 'knowledge/text-widget-javascript.md',
   'lm://knowledge/active-discovery-status': 'knowledge/active-discovery-status.md',
   'lm://knowledge/alert-thresholds': 'knowledge/alert-thresholds.md',
   'lm://knowledge/websites': 'knowledge/websites.md',

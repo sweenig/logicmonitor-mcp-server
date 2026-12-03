@@ -548,6 +548,15 @@ describe('getLogicMonitorTools', () => {
         names.forEach(n => expect(ro).not.toContain(n));
       });
 
+      it('should point create_widget and update_widget to the text widget knowledge resource', () => {
+        const tools = getLogicMonitorTools(false);
+        for (const name of ['create_widget', 'update_widget']) {
+          const description = tools.find(t => t.name === name)?.description ?? '';
+          expect(description).toContain('lm://knowledge/text-widget-javascript');
+          expect(description).toContain('config.content');
+        }
+      });
+
       it('should include topologysource write tools, hidden from read-only servers', () => {
         const tools = getLogicMonitorTools(false);
         const names = ['create_topologysource', 'update_topologysource', 'delete_topologysource'];

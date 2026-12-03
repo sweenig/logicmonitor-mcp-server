@@ -170,6 +170,36 @@ describe('dashboards-and-widgets knowledge resource', () => {
   });
 });
 
+describe('text widget JavaScript knowledge resource', () => {
+  async function readText(): Promise<string> {
+    const content: any = await readLMResource('lm://knowledge/text-widget-javascript');
+    return content.contents[0].text;
+  }
+
+  it('is listed and covers the widget shape, authentication, paging and escaping', async () => {
+    const resource = listLMResources().find(r => r.uri === 'lm://knowledge/text-widget-javascript');
+    expect(resource).toBeDefined();
+    expect(resource!.mimeType).toBe('text/markdown');
+
+    const text = await readText();
+    for (const term of ['config', 'content', 'X-CSRF-Token', '/santaba/rest/functions/dummy', 'credentials: "same-origin"', '`total` is unreliable', 'esc(', 'numOfDirectSubGroups', 'create_widget']) {
+      expect(text).toContain(term);
+    }
+  });
+
+  it('has example scripts that parse and an escaping helper that maps & to &amp;', async () => {
+    const text = await readText();
+    // The two examples are the <script> blocks that start with the IIFE; prose mentions of <script> are not matched.
+    const scripts = [...text.matchAll(/<script>\n(\(function[\s\S]*?)<\/script>/g)].map(m => m[1]);
+    expect(scripts.length).toBe(2);
+    for (const script of scripts) {
+      // Parses (does not run) the async IIFE, so a syntax slip in an example fails the build.
+      expect(() => new Function(script)).not.toThrow();
+    }
+    expect(scripts[0]).toContain('"&": "&amp;"');
+  });
+});
+
 describe('website knowledge resource', () => {
   it('is listed and explains types, locations and groups', async () => {
     const resource = listLMResources().find(r => r.uri === 'lm://knowledge/websites');

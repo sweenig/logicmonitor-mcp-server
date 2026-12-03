@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.9] - 2026-12-03
+- New MCP resource `lm://knowledge/text-widget-javascript` explains how to build a dashboard `text` widget whose HTML and JavaScript call the LogicMonitor REST API as the signed-in viewer (no API token in the widget): the `create_widget` / `update_widget` shape (`type: "text"`, `config.content`, stored as sent), the CSRF handshake, paging on the returned count (`total` is unreliable), escaping API values, two complete examples (a table of sub-groups and a computed count) and the cautions (read-only calls, everyone who opens the dashboard runs the script, rate limits, shared or embedded links). The `create_widget` and `update_widget` descriptions point to it; a test parses the example scripts.
+
 ## [v2.8] - 2026-12-03
 - Topology sources have a full lifecycle: `list_topologysources`, `get_topologysource`, `create_topologysource`, `update_topologysource` and `delete_topologysource` (`/setting/topologysources`), modelled on the PropertySource tools. The script is passed flat as `script` (with `scriptType`, `properties`, `manualConnections`, `collectionMethod`, `collectInterval`) and the tool nests it in `collectorAttribute` as the API expects; an update merges into the current `collectorAttribute` so omitted fields are kept. The three write tools are hidden on read-only servers. `get_topology` (a resource's map) is unchanged.
 
