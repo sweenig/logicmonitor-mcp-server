@@ -95,6 +95,8 @@ export const TOOL_SCOPE_REQUIREMENTS: Record<string, string[]> = {
   'create_dashboard': ['mcp:tools', 'lm:dashboards:write'],
   'update_dashboard': ['mcp:tools', 'lm:dashboards:write'],
   'delete_dashboard': ['mcp:tools', 'lm:dashboards:write'],
+  'import_dashboard': ['mcp:tools', 'lm:dashboards:write'],
+  'export_dashboard': ['mcp:tools', 'lm:dashboards:read'],
 
   // Administrative operations
   'list_users': ['mcp:tools', 'lm:admin'],

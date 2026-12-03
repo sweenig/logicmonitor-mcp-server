@@ -210,6 +210,8 @@ describe('getLogicMonitorTools', () => {
         expect(toolNames).toContain('create_dashboard');
         expect(toolNames).toContain('update_dashboard');
         expect(toolNames).toContain('delete_dashboard');
+        expect(toolNames).toContain('export_dashboard');
+        expect(toolNames).toContain('import_dashboard');
       });
     });
 

@@ -62,7 +62,7 @@
   - `deleteWidgetById`
   - `getWidgetDataById`
 
-**Tools:** `list_dashboards`, `get_dashboard`, `create_dashboard`, `update_dashboard`, `delete_dashboard`, `list_dashboard_groups`, `get_dashboard_group`, `generate_dashboard_link`
+**Tools:** `list_dashboards`, `get_dashboard`, `create_dashboard`, `update_dashboard`, `delete_dashboard`, `export_dashboard`, `import_dashboard`, `list_dashboard_groups`, `get_dashboard_group`, `generate_dashboard_link`
 
 ---
 

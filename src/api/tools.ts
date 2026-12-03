@@ -2510,6 +2510,95 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
     },
   },
   {
+    name: 'export_dashboard',
+    description: 'Export a LogicMonitor (LM) dashboard and all its widgets as a portable JSON file in the format the LogicMonitor UI writes on Export. ' +
+      '\n\n**What this does:** Reads the dashboard and every widget and returns them as {name, description, widgetTokens, defaultDashboardFilters, widgets:[{position, config}], ...}. Portal-specific ids (dashboard, widget, DataSource, datapoint, device) are removed; data is referred to by name (DataSource full name, resource display name, instance name), and layout is each widget\'s position. The result imports into any portal with "import\\_dashboard", and the UI imports it too. ' +
+      '\n\n**Required parameters:** ' +
+      '\n- dashboardId: Dashboard ID (from "list\\_dashboards")' +
+      '\n\n**Optional parameters:** ' +
+      '\n- filePath: Absolute path ending in .json. The file is written there (where the server runs) and the result holds the path instead of the JSON. Without it the JSON is returned inline.' +
+      '\n- overwrite: true to replace an existing file (default: refuse).' +
+      '\n\n**Returns:** {dashboard (inline) or filePath, widgetCount, warnings}. Warnings name what cannot move between portals, such as a saved map widget that points at a saved map id. ' +
+      '\n\n**Not exported:** the DataSources, resources and topology sources the widgets read; they must exist on the target portal for the widgets to show data. Inherited dashboard tokens (handed down by the folder) are left out, as the UI does. ' +
+      '\n\n**Related tools:** "import\\_dashboard" (load the file), "get\\_dashboard" (raw API view), "list\\_widgets" (widgets only).',
+    annotations: {
+      title: 'Export dashboard',
+      readOnlyHint: true,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        dashboardId: {
+          type: 'number',
+          description: 'The ID of the dashboard to export',
+        },
+        filePath: {
+          type: 'string',
+          description: 'Absolute path ending in .json to write the export to; omit to return the JSON inline',
+        },
+        overwrite: {
+          type: 'boolean',
+          description: 'Replace filePath if it already exists (default false)',
+        },
+      },
+      additionalProperties: false,
+      required: ['dashboardId'],
+    },
+  },
+  {
+    name: 'import_dashboard',
+    description: 'Import a dashboard exported from LogicMonitor (LM), by "export\\_dashboard" or by the UI Export, into a dashboard group. ' +
+      '\n\n**What this does:** Creates the dashboard, creates every widget on it, then sets the layout from each widget\'s position. The dashboard is created public (a dashboard in a folder must be). ' +
+      '\n\n**Required parameters:** ' +
+      '\n- dashboard: The exported JSON (an object or its text), or filePath: an absolute path to a .json file. Exactly one of them.' +
+      '\n- groupId or groupName: The target dashboard group (use groupId 1 for the root group). A groupName must match one group exactly; if several share it, the error lists them and you pass groupId.' +
+      '\n\n**Optional parameters:** ' +
+      '\n- name: Name for the new dashboard instead of the one in the file.' +
+      '\n- sharable: Defaults to true; false is only allowed in the root group.' +
+      '\n- keepPartial: If a widget cannot be created the new dashboard is deleted again and the failures are reported (default). Pass true to keep what was built.' +
+      '\n\n**Returns:** {imported, dashboardId, groupId, name, createdWidgets, failedWidgets:[{widget, error}], warnings}. A widget that reads a DataSource or resource that does not exist on the target portal is refused by LogicMonitor and listed in failedWidgets (the LogicMonitor UI import drops such widgets without a word; this tool does not). A widget that was created but is not on the dashboard afterwards is reported the same way. A saved map widget keeps its saved map id, which on another portal can be a different map: the warnings name the file\'s map and the one the portal shows. ' +
+      '\n\n**After import:** Check each widget with "get\\_widget\\_data". Widgets show no data when the DataSource, resource or instance they name does not exist on the target portal; this tool does not create those. ' +
+      '\n\n**Related tools:** "export\\_dashboard" (make the file), "list\\_dashboard\\_groups" (find the group), "generate\\_dashboard\\_link" (get the URL), "get\\_widget\\_data" (check a widget).',
+    annotations: {
+      title: 'Import dashboard',
+      readOnlyHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        dashboard: {
+          type: 'object',
+          description: 'The exported dashboard JSON (the object, or its JSON text); use this or filePath',
+        },
+        filePath: {
+          type: 'string',
+          description: 'Absolute path to an exported .json file; use this or dashboard',
+        },
+        groupId: {
+          type: 'number',
+          description: 'Target dashboard group ID (1 for the root group); use this or groupName',
+        },
+        groupName: {
+          type: 'string',
+          description: 'Target dashboard group name; use this or groupId',
+        },
+        name: {
+          type: 'string',
+          description: 'Name for the new dashboard (default: the name in the file)',
+        },
+        sharable: {
+          type: 'boolean',
+          description: 'true (default) for a public dashboard; false only in the root group',
+        },
+        keepPartial: {
+          type: 'boolean',
+          description: 'Keep the dashboard when some widgets fail to create (default false: delete it and report)',
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'delete_dashboard',
     description: 'Delete a dashboard from LogicMonitor (LM) monitoring. ' +
       '\n\n**⚠️ WARNING: PERMANENT DELETION** ' +
