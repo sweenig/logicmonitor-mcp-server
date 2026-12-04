@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.14] - 2026-12-04
+- `create_topologysource` and `update_topologysource` warn when a script will probably map nothing: the result carries `warnings` if the script never mentions `edges` (or `registerEdge` / `generateTopology`), or prints `vertices` without mentioning an ERI (external resource ID). Comments are ignored, the source is still saved (a script may build its JSON dynamically), and `update_topologysource` checks only when it is sent a `script`. Property sources are not checked.
+
 ## [v2.13] - 2026-12-04
 - The topology-sources knowledge resource and the `create_topologysource` description now say how to test a TopologySource script at once: `execute_groovy_script` with `hostId` binds the resource's properties as `hostProps` (checked: the Santa Tracker script printed the same 36 edges the collector stored), and `!tplist ts=<name>` / `!tpdetail <id>` show what the real collections produced. They no longer say the script cannot be run with a resource's properties.
 

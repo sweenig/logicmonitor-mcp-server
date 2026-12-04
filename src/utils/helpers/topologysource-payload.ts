@@ -64,3 +64,32 @@ export function buildTopologySourceBody(
   }
   return body;
 }
+
+/** Drop comments so a commented-out line (for example "//results['vertices'] = []") does not count as code. */
+function stripComments(script: string): string {
+  return script
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/.*$/gm, '$1')
+    .replace(/^\s*#.*$/gm, '');
+}
+
+/**
+ * Warnings (never refusals: a script may build its JSON dynamically) for a TopologySource script that
+ * would store fine and then draw nothing. A map needs edges whose ends are ERIs; see
+ * lm://knowledge/topology-sources.
+ */
+export function topologyScriptWarnings(script: string): string[] {
+  const code = stripComments(script);
+  const warnings: string[] = [];
+  if (!/edges|registerEdge|generateTopology/i.test(code)) {
+    warnings.push(
+      'The script never mentions "edges" (or registerEdge / generateTopology). A TopologySource has to print its relationships as JSON {"edges":[{"from":..., "to":..., "type":...}]}; without them it draws nothing. If the script builds that key dynamically, ignore this. See MCP resource "lm://knowledge/topology-sources".'
+    );
+  }
+  if (/vertices/i.test(code) && !/\bERI\b|externalResource/i.test(code)) {
+    warnings.push(
+      'The script prints "vertices" and never mentions an ERI (external resource ID). Vertices with ids of your own map nothing: every edge end must be an ERI that a resource or instance has registered (predef.externalResourceID). See MCP resource "lm://knowledge/topology-sources".'
+    );
+  }
+  return warnings;
+}

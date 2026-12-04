@@ -566,6 +566,15 @@ describe('getLogicMonitorTools', () => {
         }
       });
 
+      it('should tell the topologysource write tools about the script warnings', () => {
+        const tools = getLogicMonitorTools(false);
+        for (const name of ['create_topologysource', 'update_topologysource']) {
+          const description = tools.find(t => t.name === name)?.description ?? '';
+          expect(description).toContain('Script check');
+          expect(description).toContain('warnings');
+        }
+      });
+
       it('should include topologysource write tools, hidden from read-only servers', () => {
         const tools = getLogicMonitorTools(false);
         const names = ['create_topologysource', 'update_topologysource', 'delete_topologysource'];
