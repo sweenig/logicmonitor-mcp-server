@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.13] - 2026-12-04
+- The topology-sources knowledge resource and the `create_topologysource` description now say how to test a TopologySource script at once: `execute_groovy_script` with `hostId` binds the resource's properties as `hostProps` (checked: the Santa Tracker script printed the same 36 edges the collector stored), and `!tplist ts=<name>` / `!tpdetail <id>` show what the real collections produced. They no longer say the script cannot be run with a resource's properties.
+
 ## [v2.12] - 2026-12-04
 - New knowledge resource `lm://knowledge/topology-sources` explains how to write a TopologySource that maps: edges only, every `from`/`to` an external resource ID (ERI); how instances get ERIs from Active Discovery output and resources from an `addERI_*` PropertySource (with a minimal example); the ERT values built-in sources use; the `property` collection method; and the hourly timing with no forced run. `create_topologysource`, `update_topologysource` and `get_topologysource` point to it, and the `properties` argument now lists the real `propertyType` values (`simple`, `json_array`), not `array`.
 

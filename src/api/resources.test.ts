@@ -222,7 +222,7 @@ describe('topology sources knowledge resource', () => {
     expect(resource!.mimeType).toBe('text/markdown');
 
     const text = await readText();
-    for (const term of ['edges', 'ERI', '####predef.externalResourceID=', 'addERI_', 'emitEri', 'printEriArray', 'predef.externalResourceType', 'PhysicalServer', 'json_array', 'collectInterval', 'update_resource_property']) {
+    for (const term of ['edges', 'ERI', '####predef.externalResourceID=', 'addERI_', 'emitEri', 'printEriArray', 'predef.externalResourceType', 'PhysicalServer', 'json_array', 'collectInterval', 'update_resource_property', 'execute_groovy_script', '!tpdetail', 'hostProps']) {
       expect(text).toContain(term);
     }
   });
