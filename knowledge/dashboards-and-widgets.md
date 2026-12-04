@@ -74,6 +74,13 @@ One number for the whole dashboard, for example "% of portals violating a check"
 - **The 600-instance limit.** A gauge shows no data when its aggregate spans more than 600 instances, and `get_widget_data` on it can time out. Filter the dashboard by a resource property (for example `system.displayname`) or an instance property to bring it back under the limit; a dashboard-level filter is the fix, not a different widget.
 - `get_widget_data` returns `currentValue` plus a long `historyValues` array. Pipe it through a script instead of printing it whole.
 
+## Saved map widget (`type:"savedMap"`)
+
+Shows a map saved in the portal UI (Maps). `config.savedMapId`, the id of that map, is required; the field is not `mapId`, and `create_widget` refuses a savedMap widget without it (LogicMonitor itself only says `invalid savedMapId`). Example: `create_widget` with `type:"savedMap"` and `config:{"savedMapId":2}`; `get_widget` then returns `savedMapId:2`, `savedMapName:"SANTA"` and `savedMapGroupName:"WEE"`, so read the name and group back to confirm it is the map you meant.
+
+- **No tool lists or creates maps.** The public API has no maps endpoint, so the id comes from the map's URL in the UI, or from `get_widget` on a savedMap widget that already shows it.
+- **The id is per portal.** The same id can be a different map on another portal and LogicMonitor shows it without an error; `import_dashboard` warns when the names differ.
+
 ## After renaming a DataSource
 
 Run `find_widgets_using_datasource` with the old display name (and the old internal name, for graph widgets), then fix `filters.dataSource` / `items[].dataSourceDisplayName`, and any dashboard description that names it.
