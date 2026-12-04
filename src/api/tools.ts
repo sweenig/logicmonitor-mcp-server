@@ -8888,6 +8888,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
     description: 'Get a TopologySource by its ID in LogicMonitor (LM) monitoring. ' +
       '\n\n**Returns:** Complete TopologySource details: name, description, appliesTo, group, collectionMethod, collectInterval and collectorAttribute (the script body is collectorAttribute.groovyScript; use fields \"*\" to get it). ' +
       '\n\n**Workflow:** Use "list\\_topologysources" to find topologySourceId, then read the script here (collectorAttribute.groovyScript). ' +
+      '\n\n**Model scripts:** built-in sources show the edge shape and ERIs in use; "lm://knowledge/topology-sources" explains them. ' +
       '\n\n**Related tools:** "list\\_topologysources", "create\\_topologysource", "update\\_topologysource", "delete\\_topologysource".',
     annotations: {
       title: 'Get TopologySource details',
@@ -8908,7 +8909,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
     description: 'Create a new TopologySource LogicModule in LogicMonitor (LM) monitoring. ' +
       '\n\n**Returns:** The created TopologySource object, including its new "id". ' +
       '\n\n**When to use:** Ship a topology script without pasting it into the portal UI. ' +
-      '\n\n**What the script must print:** edges only, each end an ERI. Do not invent vertices with made-up ids: nothing maps. Instances get their ERI from Active Discovery output (the discovery line ends ####predef.externalResourceID=...&predef.externalResourceType=...); a resource\'s own ERI needs a PropertySource (an addERI_* one) that prints predef.externalResourceID and predef.externalResourceType (and the raw ERI array LogicMonitor\'s own addERI_* sources emit). Model the script on a built-in source: read one with "get\\_topologysource" using fields "*". ' +
+      '\n\n**What the script must print:** edges only, each end an ERI. Do not invent vertices with made-up ids: nothing maps. Instances get their ERI from Active Discovery output (the discovery line ends ####predef.externalResourceID=...&predef.externalResourceType=...); a resource\'s own ERI needs a PropertySource (an addERI_* one) that prints predef.externalResourceID and predef.externalResourceType (and the raw ERI array LogicMonitor\'s own addERI_* sources emit). Model the script on a built-in source: read one with "get\\_topologysource" using fields "*". Read the MCP resource "lm://knowledge/topology-sources" first: it has the edge JSON shape, an addERI_* PropertySource example, the ERT values and the "property" method. ' +
       '\n\n**Timing:** collection runs on collectInterval (3600 seconds by default) and there is no way to force a run, so a change can take up to an hour to show on the map. Lower collectInterval while developing. ' +
       '\n\n**Collection methods:** "script" (default; a Groovy or PowerShell script) or "property" (no script: "properties" is a JSON array string mapping a resource property that lists related ERIs to an edge type). ' +
       '\n\n**Script storage:** the API nests the script in collectorAttribute (groovyScript for Groovy and PowerShell alike, scriptType "embed"/"powerShell"); pass flat "script", "scriptType", "properties" and "manualConnections" and the tool nests them. A "script" source with no script text, or a "property" source with no "properties", is refused. ' +
@@ -8930,7 +8931,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
         collectInterval: { type: 'number', description: 'Collection interval in seconds (for example 3600)' },
         scriptType: { type: 'string', description: 'Script language: "embed" (Groovy, the default) or "powerShell" (any case is accepted). Stored in collectorAttribute.scriptType.' },
         script: { type: 'string', description: 'The script body (collectionMethod "script"), Groovy or PowerShell to match scriptType. It prints edges (from/to ERIs), not vertices. Stored in collectorAttribute.groovyScript.' },
-        properties: { type: 'string', description: 'collectionMethod "property" only: JSON array string of mappings, each with propertyName, propertyType ("array"), edgeType, isIncomingOrOutgoing ("incoming"/"outgoing") and jsonPropertyField. Stored in collectorAttribute.properties.' },
+        properties: { type: 'string', description: 'collectionMethod "property" only: JSON array string of mappings, each with propertyName, propertyType ("simple" for one ERI, "json_array" for a JSON array), edgeType, isIncomingOrOutgoing ("incoming"/"outgoing") and jsonPropertyField. Stored in collectorAttribute.properties.' },
         manualConnections: { type: 'string', description: 'Manual connections definition, stored in collectorAttribute.manualConnections' },
       },
       additionalProperties: false,
@@ -8941,6 +8942,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
     name: 'update_topologysource',
     description: 'Update an existing TopologySource in LogicMonitor (LM) monitoring. Partial update: only the fields you send change. ' +
       '\n\n**Returns:** The updated TopologySource object. ' +
+      '\n\n**Writing the script:** it prints edges only, each end an ERI; see MCP resource "lm://knowledge/topology-sources" before changing one. ' +
       '\n\n**Script storage:** same as "create\\_topologysource": send "script", "scriptType", "properties" or "manualConnections" flat; the tool reads the current collectorAttribute and merges them in, so the fields you leave out are kept. ' +
       '\n\n**Related tools:** "get\\_topologysource" (read the current definition first), "delete\\_topologysource".',
     annotations: {
@@ -8961,7 +8963,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
         collectInterval: { type: 'number', description: 'Collection interval in seconds (for example 3600)' },
         scriptType: { type: 'string', description: 'Script language: "embed" (Groovy, the default) or "powerShell" (any case is accepted). Stored in collectorAttribute.scriptType.' },
         script: { type: 'string', description: 'The script body (collectionMethod "script"), Groovy or PowerShell to match scriptType. It prints edges (from/to ERIs), not vertices. Stored in collectorAttribute.groovyScript.' },
-        properties: { type: 'string', description: 'collectionMethod "property" only: JSON array string of mappings, each with propertyName, propertyType ("array"), edgeType, isIncomingOrOutgoing ("incoming"/"outgoing") and jsonPropertyField. Stored in collectorAttribute.properties.' },
+        properties: { type: 'string', description: 'collectionMethod "property" only: JSON array string of mappings, each with propertyName, propertyType ("simple" for one ERI, "json_array" for a JSON array), edgeType, isIncomingOrOutgoing ("incoming"/"outgoing") and jsonPropertyField. Stored in collectorAttribute.properties.' },
         manualConnections: { type: 'string', description: 'Manual connections definition, stored in collectorAttribute.manualConnections' },
       },
       additionalProperties: false,

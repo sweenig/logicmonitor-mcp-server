@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.12] - 2026-12-04
+- New knowledge resource `lm://knowledge/topology-sources` explains how to write a TopologySource that maps: edges only, every `from`/`to` an external resource ID (ERI); how instances get ERIs from Active Discovery output and resources from an `addERI_*` PropertySource (with a minimal example); the ERT values built-in sources use; the `property` collection method; and the hourly timing with no forced run. `create_topologysource`, `update_topologysource` and `get_topologysource` point to it, and the `properties` argument now lists the real `propertyType` values (`simple`, `json_array`), not `array`.
+
 ## [v2.11] - 2026-12-04
 - `create_widget` refuses a `savedMap` widget without `config.savedMapId`, and `update_widget` refuses a saved map widget given `mapId` instead, with a message that names `savedMapId` (LogicMonitor only said "invalid savedMapId"). The two tool descriptions and the dashboards-and-widgets knowledge resource now explain the field and that no tool lists or creates maps.
 

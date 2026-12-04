@@ -210,6 +210,32 @@ describe('text widget JavaScript knowledge resource', () => {
   });
 });
 
+describe('topology sources knowledge resource', () => {
+  async function readText(): Promise<string> {
+    const content: any = await readLMResource('lm://knowledge/topology-sources');
+    return content.contents[0].text;
+  }
+
+  it('is listed and covers edges, ERIs, the addERI_* example, the ERT and the property method', async () => {
+    const resource = listLMResources().find(r => r.uri === 'lm://knowledge/topology-sources');
+    expect(resource).toBeDefined();
+    expect(resource!.mimeType).toBe('text/markdown');
+
+    const text = await readText();
+    for (const term of ['edges', 'ERI', '####predef.externalResourceID=', 'addERI_', 'emitEri', 'printEriArray', 'predef.externalResourceType', 'PhysicalServer', 'json_array', 'collectInterval', 'update_resource_property']) {
+      expect(text).toContain(term);
+    }
+  });
+
+  it('has JSON examples that parse', async () => {
+    const text = await readText();
+    const blocks = [...text.matchAll(/```json\n([\s\S]*?)```/g)].map(m => m[1]);
+    expect(blocks.length).toBe(2);
+    for (const block of blocks) expect(() => JSON.parse(block)).not.toThrow();
+    expect(JSON.parse(blocks[0]).edges[0]).toEqual(expect.objectContaining({ from: expect.any(String), to: expect.any(String), type: expect.any(String) }));
+  });
+});
+
 describe('website knowledge resource', () => {
   it('is listed and explains types, locations and groups', async () => {
     const resource = listLMResources().find(r => r.uri === 'lm://knowledge/websites');

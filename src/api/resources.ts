@@ -116,6 +116,14 @@ export const LM_RESOURCES: LMResource[] = [
     mimeType: 'text/markdown',
   },
   {
+    uri: 'lm://knowledge/topology-sources',
+    name: 'TopologySource scripts: edges only, every end an ERI (external resource ID)',
+    description: 'What a TopologySource script must print so a map draws: JSON edges only, where every from/to is an external resource ID (ERI) that an instance or resource has registered; made-up vertices map nothing. ' +
+      'Covers how instances get ERIs (Active Discovery output ending ####predef.externalResourceID=...&predef.externalResourceType=...), how a resource gets one (an addERI_* PropertySource using the lm.topo snippet, with a minimal example), the ERT values built-in sources use, the "property" collection method with its properties JSON, and the hourly timing with no forced run. ' +
+      'Read this before writing or changing a TopologySource with "create_topologysource" or "update_topologysource", or when a topology map is empty.',
+    mimeType: 'text/markdown',
+  },
+  {
     uri: 'lm://knowledge/active-discovery-status',
     name: 'Checking the status of an Active Discovery run (queued, running, done, empty, failed)',
     description: 'How to tell whether an Active Discovery run started, finished, found nothing or failed after "schedule_resource_discovery", which returns an empty acknowledgement: use the collector debug commands "!adlist h=<host> ds=<DataSource>" (status WAITING, EXECUTING, DONE, FAILED or EMPTY, last update time, error message) and "!adetail <task id>" through "execute_debug_command". ' +
@@ -162,6 +170,7 @@ const FILE_RESOURCES: Record<string, string> = {
   'lm://knowledge/dynamic-groups-and-auto-properties': 'knowledge/dynamic-groups-and-auto-properties.md',
   'lm://knowledge/dashboards-and-widgets': 'knowledge/dashboards-and-widgets.md',
   'lm://knowledge/text-widget-javascript': 'knowledge/text-widget-javascript.md',
+  'lm://knowledge/topology-sources': 'knowledge/topology-sources.md',
   'lm://knowledge/active-discovery-status': 'knowledge/active-discovery-status.md',
   'lm://knowledge/alert-thresholds': 'knowledge/alert-thresholds.md',
   'lm://knowledge/websites': 'knowledge/websites.md',

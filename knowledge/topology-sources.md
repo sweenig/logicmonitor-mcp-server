@@ -1,0 +1,92 @@
+<!--
+AI-assisted tools generated or optimized code for a LogicMonitor knowledge resource on writing TopologySource scripts; human developers reviewed, tested, and validated it for security and reproducibility.
+-->
+# Writing a TopologySource that draws a map
+
+A TopologySource reports **relationships (edges)** between things LogicMonitor already knows. It does not create the things. Read this before "create_topologysource" or "update_topologysource".
+
+Everything below was read from built-in and custom sources on haservicestest (TopologySources 37, 76, 77; PropertySources 91, 94, 330 and the other addERI_* ones) and tested there with a working Santa Tracker map.
+
+## The rule that decides everything: every end is an ERI
+
+Each edge's `from` and `to` is an **external resource ID (ERI)**: a string that a resource or an instance has registered. An edge draws only when both ends match an ERI that exists. An id you make up (a "vertex" with an invented name) matches nothing and the map stays empty, with no error. A first version that printed custom vertices mapped nothing; the same script printing ERIs mapped at once.
+
+## What the script prints
+
+Edges only, as JSON on standard output, then `return 0`:
+
+```json
+{"edges": [
+  {"from": "santa-claus", "to": "santa-sleigh", "type": "Rides"},
+  {"from": "santa-sleigh", "to": "santa-dasher", "type": "Hitch"}
+]}
+```
+
+- `from` and `to`: ERIs. `type`: the edge label shown on the map (any text; reuse the same text for the same kind of relationship).
+- The same pair can appear in both directions (an edge is directed). Print duplicates once (a `LinkedHashSet` in Groovy).
+- Reading its own resource's properties works (`hostProps.get("name")`); the script runs on the collector once per matching resource every `collectInterval`.
+- Do not print `vertices` with ids of your own. Older sources show a commented-out `results['vertices']`; leave it out.
+
+## Where the ERIs come from
+
+**Instances (a DataSource's instances)** get theirs from Active Discovery. Each discovery line ends with `####` followed by instance properties, and two of them are the ERI:
+
+```
+<wildvalue>##<display name>##<description>####predef.externalResourceID=santa-dasher&predef.externalResourceType=SantaCrew
+```
+
+After the next discovery, `list_resource_instances` shows the properties on each instance. A resource that is not a DataSource instance cannot take ERIs this way.
+
+**Resources (devices)** need an **addERI_\*** PropertySource, a PropertySource in group `ERI` that applies to the resource. LogicMonitor's own (addERI_Linux, addERI_Windows, addERI_Device, addERI_Cisco and about fifty more) use the `lm.topo` snippet (collector 30.000 or later). A minimal one for a resource that should be known as `santa-sleigh`:
+
+```groovy
+import org.json.JSONArray
+import com.logicmonitor.common.sse.utils.GroovyScriptHelper as GSH
+import com.logicmonitor.mod.Snippets
+
+def eri = "santa-sleigh"
+def ert = "SantaSleigh"
+
+def modLoader = GSH.getInstance()._getScript("Snippets", Snippets.getLoader()).withBinding(getBinding())
+def lmtopo = modLoader.load("lm.topo", "0")
+
+def keyNamespace = hostProps.get(hostProps.get("topo.namespace", ""), "")
+def keyBlacklist = hostProps.get("topo.blacklist", "").tokenize(",")
+
+def eriArray = new JSONArray()
+lmtopo.emitEri("santa", 1, [eri], ert, eriArray)      // category, priority, ERIs, type, target array
+lmtopo.printEriArray(eriArray, keyNamespace, keyBlacklist)
+println "predef.externalResourceID=${eri}"
+println "predef.externalResourceType=${ert}"
+return 0
+```
+
+- `emitEri` and `printEriArray` write the raw ERI array LogicMonitor reads (it ends up as the auto property `auto.raweris`). The two `println` lines also set `predef.externalResourceID` and `predef.externalResourceType` on the resource, which is what made the Santa sleigh map.
+- **Do not set `predef.externalResourceID` with "update_resource_property".** LogicMonitor stores it as an auto property with a lower-cased name (`predef.externalresourceid`) and no PropertySource, and it cannot be deleted afterwards. Only a PropertySource's output counts.
+- A built-in source for the same device already sets ERIs from MAC addresses, LLDP or CDP (addERI_Device, addERI_Linux, ...). Use those ERIs when you connect to real network gear or servers; invent your own ERIs only for things nothing else knows about.
+
+## The ERT (external resource type)
+
+`predef.externalResourceType` and the `ert` argument of `emitEri` label what kind of thing the ERI is. Values used by the built-in sources on haservicestest: `PhysicalServer` (the default of addERI_Linux and addERI_Windows), `VirtualMachineResource` (a VM, found by its MAC prefix or model), `LoadBalancer` (addERI_F5) and `KubernetesNode`. A name of your own (`SantaSleigh`, `SantaCrew`) was accepted and mapped. LogicMonitor publishes a fixed list at https://www.logicmonitor.com/support/external-resource-types; its body is not readable through a plain fetch, so ask the user for it when the type matters (for example to get an icon or to merge with a built-in source's resource).
+
+## The "property" collection method (no script)
+
+`collectionMethod: "property"` maps a resource property that already lists related ERIs to edges, with no script. Pass `properties`, a JSON array **string**, to "create_topologysource" (the tool stores it in `collectorAttribute.properties`; a source created this way keeps `scriptType` `embed` and an empty script, where LogicMonitor's own property sources show `scriptType` `property`, and the portal accepted it). AWS_EC2_Topology (id 37) reads:
+
+```json
+[
+  {"edgeType": "Elastic Beanstalk", "isIncomingOrOutgoing": "outgoing", "propertyName": "system.aws.tag.elasticbeanstalk:environment-id", "propertyType": "simple", "jsonPropertyField": ""},
+  {"edgeType": "EBS", "isIncomingOrOutgoing": "outgoing", "propertyName": "system.aws.blockDeviceMappings", "propertyType": "json_array", "jsonPropertyField": "volumeId"}
+]
+```
+
+- `propertyType` `"simple"`: the property's value is one ERI. `"json_array"`: the value is a JSON array of objects and `jsonPropertyField` names the field in each that holds the ERI.
+- `isIncomingOrOutgoing`: whether the edge points at the related ERI (`outgoing`) or from it (`incoming`).
+- The property must exist on the resource and its values must be ERIs another resource has registered. Created from the tool, one with `collectionMethod: "property"` was stored with the properties and no script.
+
+## Timing and checking
+
+- Collection runs on `collectInterval` (3600 seconds by default). No tool forces a run: a new or changed source, or a changed ERI, can take up to an hour to show. Lower `collectInterval` while developing and raise it again.
+- ERIs set by Active Discovery or an addERI_* PropertySource appear only after that discovery or PropertySource run; check the instance or resource properties first (`list_resource_instances`, `list_resource_properties`), then the map.
+- "get_topology" reads a map back; a resource with no map yet can return an error rather than an empty result.
+- Check a script's printed JSON before saving it: run the same logic in "execute_groovy_script" with the properties it needs written in as constants (that tool has no `hostProps`).
