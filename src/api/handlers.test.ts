@@ -3420,6 +3420,46 @@ describe('LogicMonitorHandlers', () => {
       });
     });
 
+    describe('savedMap savedMapId', () => {
+      it('creates a savedMap widget with savedMapId', async () => {
+        mockClient.createWidget.mockClear();
+        mockClient.createWidget.mockResolvedValue({ id: 1 });
+        for (const savedMapId of [2, '2']) {
+          await handlers.handleToolCall('create_widget', { dashboardId: 5, name: 'm', type: 'savedMap', config: { savedMapId } });
+        }
+        expect(mockClient.createWidget).toHaveBeenCalledTimes(2);
+        expect(mockClient.createWidget).toHaveBeenCalledWith({ dashboardId: 5, name: 'm', type: 'savedMap', savedMapId: 2 });
+      });
+
+      it('refuses a savedMap widget without savedMapId, naming the field and flagging mapId', async () => {
+        mockClient.createWidget.mockClear();
+        await expect(handlers.handleToolCall('create_widget', { dashboardId: 5, name: 'm', type: 'savedMap', config: { mapId: 2 } }))
+          .rejects.toThrow(/savedMapId.*"mapId" is not a widget field/s);
+        await expect(handlers.handleToolCall('create_widget', { dashboardId: 5, name: 'm', type: 'savedMap' }))
+          .rejects.toThrow(/needs config\.savedMapId/);
+        await expect(handlers.handleToolCall('create_widget', { dashboardId: 5, name: 'm', type: 'savedMap', config: { savedMapId: 'abc' } }))
+          .rejects.toThrow(/needs config\.savedMapId/);
+        expect(mockClient.createWidget).not.toHaveBeenCalled();
+      });
+
+      it('does not ask other widget types for savedMapId', async () => {
+        mockClient.createWidget.mockResolvedValue({ id: 1 });
+        await handlers.handleToolCall('create_widget', { dashboardId: 5, name: 't', type: 'noc', config: { mapId: 2 } });
+        expect(mockClient.createWidget).toHaveBeenCalled();
+      });
+
+      it('on update, refuses mapId for a savedMap widget but leaves a rename alone', async () => {
+        mockClient.updateWidget.mockClear();
+        mockClient.getWidget.mockResolvedValue({ type: 'savedMap' });
+        await expect(handlers.handleToolCall('update_widget', { widgetId: 7, config: { mapId: 3 } })).rejects.toThrow(/savedMapId/);
+        expect(mockClient.updateWidget).not.toHaveBeenCalled();
+        mockClient.updateWidget.mockResolvedValue({ id: 7 });
+        await handlers.handleToolCall('update_widget', { widgetId: 7, name: 'renamed' });
+        await handlers.handleToolCall('update_widget', { widgetId: 7, config: { savedMapId: 3 } });
+        expect(mockClient.updateWidget).toHaveBeenCalledTimes(2);
+      });
+    });
+
     describe('dynamicTable topX', () => {
       it('creates a dynamic table with topX -1 or up to 25', async () => {
         mockClient.createWidget.mockResolvedValue({ id: 1 });

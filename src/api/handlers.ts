@@ -10,6 +10,7 @@ import { isTrue, parseJsonArray, parseJsonObject } from '../utils/helpers/coerce
 import { chooseCollectorVersion, chooseInstallerPlatform, buildInstallerUrl, buildInstallerCommand, versionLabel } from '../utils/helpers/collector-installer.js';
 import { applyColumnChanges, applyTableColumnChanges, ColumnChange, defaultAlertColumns, gaugeThresholdsError, TableColumnChange } from '../utils/helpers/widget-columns.js';
 import { isAcceptedTopX, topXErrorMessage } from '../utils/helpers/widget-top-x.js';
+import { savedMapIdError } from '../utils/helpers/widget-saved-map.js';
 import { findWidgetReferences, WIDGET_REFERENCE_FIELDS } from '../utils/helpers/widget-references.js';
 import { buildNetscanCreate, buildNetscanUpdate, updateNeedsMethod } from '../utils/helpers/netscan-payload.js';
 import { buildWebsiteCreate, buildWebsiteUpdate } from '../utils/helpers/website-payload.js';
@@ -2009,6 +2010,10 @@ export class LogicMonitorHandlers {
             throw new InvalidArgumentError('columns only applies to a new alert list widget that has no displaySettings.columns of its own.');
           }
           if (widget.type === 'dynamicTable' && !isAcceptedTopX(widget.topX)) throw new InvalidArgumentError(topXErrorMessage(widget.topX));
+          if (widget.type === 'savedMap') {
+            const problem = savedMapIdError(widget, false);
+            if (problem) throw new InvalidArgumentError(problem);
+          }
           if (widget.type === 'gauge' && widget.colorThresholds !== undefined) {
             const problem = gaugeThresholdsError(parseJsonArray(widget.colorThresholds));
             if (problem) throw new InvalidArgumentError(problem);
@@ -2052,6 +2057,11 @@ export class LogicMonitorHandlers {
               const problem = gaugeThresholdsError(parseJsonArray(widget.colorThresholds));
               if (problem) throw new InvalidArgumentError(problem);
             }
+          }
+          if (widget.mapId !== undefined && widget.savedMapId === undefined) {
+            // "mapId" is the wrong name for a saved map widget's field; an update usually omits the type, so look it up
+            const type = widget.type ?? ((await this.client.getWidget(widgetId, { fields: 'type' })) as any)?.type;
+            if (type === 'savedMap') throw new InvalidArgumentError(savedMapIdError(widget, true) as string);
           }
           if (!isAcceptedTopX(widget.topX)) {
             // an update usually omits the type, so look it up only when the limit would be refused for a dynamic table

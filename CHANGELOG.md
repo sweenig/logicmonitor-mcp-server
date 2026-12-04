@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.11] - 2026-12-04
+- `create_widget` refuses a `savedMap` widget without `config.savedMapId`, and `update_widget` refuses a saved map widget given `mapId` instead, with a message that names `savedMapId` (LogicMonitor only said "invalid savedMapId"). The two tool descriptions and the dashboards-and-widgets knowledge resource now explain the field and that no tool lists or creates maps.
+
 ## [v2.10] - 2026-12-03
 - New tools `export_dashboard` and `import_dashboard` move a dashboard between portals. `export_dashboard` writes the dashboard and all its widgets in the format the LogicMonitor UI writes on Export (layout inside each widget, no portal ids, data referred to by name), inline or to an absolute `.json` path, with warnings for anything that cannot move (a saved map widget's id). `import_dashboard` takes that JSON or file, from either tool or from the UI, and a target group by id or name; it creates the dashboard and widgets and sets the layout from the new widget ids. If any widget fails it deletes the new dashboard and reports which widget failed and why (`keepPartial: true` keeps it). It reports a widget LogicMonitor refuses (for example one that reads a DataSource missing on the target portal; the UI import drops those silently), a widget that is not on the dashboard afterwards, and a saved map widget whose id resolves to a different map on the target portal.
 

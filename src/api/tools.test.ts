@@ -973,6 +973,13 @@ describe('removed service tools', () => {
 describe('dynamic table widget guidance', () => {
   const tool = (name: string) => getLogicMonitorTools(false).find(t => t.name === name)!;
 
+  it('tells create_widget and update_widget that a savedMap widget needs config.savedMapId', () => {
+    for (const name of ['create_widget', 'update_widget']) {
+      expect(tool(name).description).toContain('savedMapId');
+      expect(tool(name).description).toContain('No tool lists');
+    }
+  });
+
   it('tells create_widget and update_widget that topX is 1-25 or -1', () => {
     for (const name of ['create_widget', 'update_widget']) {
       expect(tool(name).description).toContain('topX');
