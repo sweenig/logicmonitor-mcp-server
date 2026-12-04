@@ -559,6 +559,13 @@ describe('getLogicMonitorTools', () => {
         }
       });
 
+      it('should point the topologysource tools to the topology knowledge resource', () => {
+        const tools = getLogicMonitorTools(false);
+        for (const name of ['create_topologysource', 'update_topologysource', 'get_topologysource']) {
+          expect(tools.find(t => t.name === name)?.description ?? '').toContain('lm://knowledge/topology-sources');
+        }
+      });
+
       it('should include topologysource write tools, hidden from read-only servers', () => {
         const tools = getLogicMonitorTools(false);
         const names = ['create_topologysource', 'update_topologysource', 'delete_topologysource'];
