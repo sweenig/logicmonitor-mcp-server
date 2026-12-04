@@ -86,7 +86,8 @@ return 0
 
 ## Timing and checking
 
-- Collection runs on `collectInterval` (3600 seconds by default). No tool forces a run: a new or changed source, or a changed ERI, can take up to an hour to show. Lower `collectInterval` while developing and raise it again.
+- **Test the script in seconds, before saving it.** Run it with "execute_groovy_script" using the source's script as `scriptBody`, the resource it applies to as `hostId`, and that resource's collector as `collectorId`. The resource's properties are bound as `hostProps`, exactly as in a real collection. Checked on haservicestest: the Santa Tracker script run this way printed the same 36 edges the collector stored for the resource. Print what you need with `println` (standard error does not come back) and read the first line `returns N`. This tests the script's output, not the map.
+- **See what the real collection did.** On the resource's collector run "execute_debug_command" with `!tplist ts=<TopologySource name>` (add `h=<system.hostname>`; it matches the resource's `system.hostname`, not its display name) to list the runs with status and run time, then `!tpdetail <id from the list>` for one run: the host properties it saw (including `PREDEF.EXTERNALRESOURCEID` and `AUTO.RAWERIS`), `Error message`, the `Discovered Topology` edges it produced and the collector log lines.
+- **The real collection** runs on `collectInterval` (3600 seconds by default). No documented API forces it, so a new or changed source, or a changed ERI, can take up to an hour to show on the map. Lower `collectInterval` while developing and raise it again.
 - ERIs set by Active Discovery or an addERI_* PropertySource appear only after that discovery or PropertySource run; check the instance or resource properties first (`list_resource_instances`, `list_resource_properties`), then the map.
 - "get_topology" reads a map back; a resource with no map yet can return an error rather than an empty result.
-- Check a script's printed JSON before saving it: run the same logic in "execute_groovy_script" with the properties it needs written in as constants (that tool has no `hostProps`).
