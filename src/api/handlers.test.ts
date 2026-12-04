@@ -4864,6 +4864,52 @@ describe('LogicMonitorHandlers', () => {
       });
     });
 
+    it('warns when a created script prints no edges, and when it prints vertices without ERIs', async () => {
+      mockClient.createTopologySource.mockResolvedValue({ id: 9, name: 'T' });
+      const noEdges: any = await handlers.handleToolCall('create_topologysource', { name: 'T', appliesTo: 'true()', script: 'println "hello"' });
+      expect(noEdges.id).toBe(9);
+      expect(noEdges.warnings).toHaveLength(1);
+      expect(noEdges.warnings[0]).toContain('never mentions "edges"');
+      expect(noEdges.warnings[0]).toContain('lm://knowledge/topology-sources');
+
+      const vertices: any = await handlers.handleToolCall('create_topologysource', {
+        name: 'T', appliesTo: 'true()', script: 'def r = [edges: [], vertices: [[id: "a"]]]\nprintln JsonOutput.toJson(r)',
+      });
+      expect(vertices.warnings).toHaveLength(1);
+      expect(vertices.warnings[0]).toContain('"vertices"');
+      expect(vertices.warnings[0]).toContain('ERI');
+    });
+
+    it('gives no warning for a script that prints edges, or one that only comments out vertices', async () => {
+      mockClient.createTopologySource.mockResolvedValue({ id: 9 });
+      const ok: any = await handlers.handleToolCall('create_topologysource', {
+        name: 'T', appliesTo: 'true()',
+        script: "// results['vertices'] = []\ndef results = [edges: []]\nresults['edges'] << [from: 'a', to: 'b', type: 'Path']\nprintln results",
+      });
+      expect(ok).toEqual({ id: 9 });
+      const eri: any = await handlers.handleToolCall('create_topologysource', {
+        name: 'T', appliesTo: 'true()', script: 'println "edges: vertices keyed by predef.externalResourceID"',
+      });
+      expect(eri.warnings).toBeUndefined();
+    });
+
+    it('does not check a property source, and checks an updated script only when one is sent', async () => {
+      mockClient.createTopologySource.mockResolvedValue({ id: 9 });
+      const prop: any = await handlers.handleToolCall('create_topologysource', {
+        name: 'T', appliesTo: 'true()', collectionMethod: 'property', properties: '[]',
+      });
+      expect(prop).toEqual({ id: 9 });
+
+      mockClient.updateTopologySource.mockResolvedValue({ id: 9 });
+      const rename: any = await handlers.handleToolCall('update_topologysource', { topologySourceId: 9, description: 'd' });
+      expect(rename).toEqual({ id: 9 });
+
+      mockClient.getTopologySource.mockResolvedValue({ collectorAttribute: { name: 'script', groovyScript: 'old', scriptType: 'embed' } });
+      const bad: any = await handlers.handleToolCall('update_topologysource', { topologySourceId: 9, script: 'println 1' });
+      expect(bad.id).toBe(9);
+      expect(bad.warnings[0]).toContain('never mentions "edges"');
+    });
+
     it('deletes a topologysource', async () => {
       mockClient.deleteTopologySource.mockResolvedValue({});
       await handlers.handleToolCall('delete_topologysource', { topologySourceId: 9 });

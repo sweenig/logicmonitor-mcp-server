@@ -22,7 +22,7 @@ import { extractDataSourceScripts, extractConfigSourceScripts } from '../utils/h
 import { toEpochSeconds, toEpochMillis } from '../utils/helpers/epoch.js';
 import { curateDataSource, compactDataPoint } from '../utils/helpers/datasource-view.js';
 import { parseScriptEdits, applyScriptEdits, editedFields, COLLECTION_SCRIPT_FIELD, DISCOVERY_SCRIPT_FIELD } from '../utils/helpers/script-edits.js';
-import { buildTopologySourceBody, touchesCollectorAttribute } from '../utils/helpers/topologysource-payload.js';
+import { buildTopologySourceBody, topologyScriptWarnings, touchesCollectorAttribute } from '../utils/helpers/topologysource-payload.js';
 import { buildPropertySourceBody } from '../utils/helpers/propertysource-payload.js';
 import { normalizeCollectorAttribute, normalizeAutoDiscoveryConfig, mergeAutoDiscoveryConfig, mergeCollectorAttribute, isPowerShellType, fillDatapointsFromSaved, mergeDatapointPatch, findDroppedDatapoints, findDroppedConfigChecks } from '../utils/helpers/datasource-payload.js';
 import { parseDiscoveryOutput, evaluateDatapoints, stripReturnHeader, datapointWarnings, describeScriptRun } from '../utils/helpers/datasource-test.js';
@@ -352,6 +352,13 @@ function inFolder(groupId: unknown): boolean {
 }
 
 /** A copy of a DataSource result with the collection and discovery script text replaced by its length. */
+/** Adds the script warnings to a topology source result when the call sent a script and there is something to say. */
+function withTopologyWarnings(result: any, script: unknown): any {
+  if (typeof script !== 'string' || script === '' || result === null || typeof result !== 'object') return result;
+  const warnings = topologyScriptWarnings(script);
+  return warnings.length > 0 ? { ...result, warnings } : result;
+}
+
 function withoutScriptText(result: Record<string, any>): Record<string, any> {
   const marker = (script: unknown) => (typeof script === 'string' ? `<${script.length} characters; read it with get_datasource_scripts>` : script);
   const copy = { ...result };
@@ -2740,8 +2747,10 @@ export class LogicMonitorHandlers {
             fields: args.fields,
           });
 
-        case 'create_topologysource':
-          return await this.client.createTopologySource(buildTopologySourceBody(args, true));
+        case 'create_topologysource': {
+          const result = await this.client.createTopologySource(buildTopologySourceBody(args, true));
+          return withTopologyWarnings(result, args.collectionMethod === 'property' ? undefined : args.script);
+        }
 
         case 'update_topologysource': {
           const { topologySourceId, ...fields } = args;
@@ -2750,7 +2759,8 @@ export class LogicMonitorHandlers {
             const current = await this.client.getTopologySource(topologySourceId, { fields: 'collectorAttribute' });
             existingAttribute = current?.collectorAttribute;
           }
-          return await this.client.updateTopologySource(topologySourceId, buildTopologySourceBody(fields, false, existingAttribute));
+          const result = await this.client.updateTopologySource(topologySourceId, buildTopologySourceBody(fields, false, existingAttribute));
+          return withTopologyWarnings(result, fields.script);
         }
 
         case 'delete_topologysource':

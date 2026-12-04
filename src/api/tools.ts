@@ -8913,6 +8913,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n\n**Timing and testing:** collection runs on collectInterval (3600 seconds by default) and no documented API forces a run, so a change can take up to an hour to show on the map; lower collectInterval while developing. To test a script at once, run it with "execute\\_groovy\\_script" (scriptBody = the script, hostId = a resource it applies to, collectorId = that resource\'s collector): the resource\'s properties are bound as hostProps and the printed edges come back. "execute\\_debug\\_command" with "!tplist ts=<name>" and "!tpdetail <id>" shows what the real collections produced. ' +
       '\n\n**Collection methods:** "script" (default; a Groovy or PowerShell script) or "property" (no script: "properties" is a JSON array string mapping a resource property that lists related ERIs to an edge type). ' +
       '\n\n**Script storage:** the API nests the script in collectorAttribute (groovyScript for Groovy and PowerShell alike, scriptType "embed"/"powerShell"); pass flat "script", "scriptType", "properties" and "manualConnections" and the tool nests them. A "script" source with no script text, or a "property" source with no "properties", is refused. ' +
+      '\n\n**Script check:** a script that never mentions "edges" (or registerEdge / generateTopology), or that prints "vertices" and never mentions an ERI, is still saved but the result carries "warnings" saying it will probably map nothing (comments are ignored; it is a warning, not a refusal, because a script may build its JSON dynamically). ' +
       '\n\n**Related tools:** "get\\_topologysource" (model a new one on an existing one), "update\\_topologysource", "delete\\_topologysource", "get\\_topology".',
     annotations: {
       title: 'Create TopologySource',
@@ -8943,6 +8944,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
     description: 'Update an existing TopologySource in LogicMonitor (LM) monitoring. Partial update: only the fields you send change. ' +
       '\n\n**Returns:** The updated TopologySource object. ' +
       '\n\n**Writing the script:** it prints edges only, each end an ERI; see MCP resource "lm://knowledge/topology-sources" before changing one. ' +
+      '\n\n**Script check:** when "script" is sent, the result carries "warnings" if the script never mentions "edges" or prints "vertices" with no ERI (same check as "create\\_topologysource"; the script is still saved). ' +
       '\n\n**Script storage:** same as "create\\_topologysource": send "script", "scriptType", "properties" or "manualConnections" flat; the tool reads the current collectorAttribute and merges them in, so the fields you leave out are kept. ' +
       '\n\n**Related tools:** "get\\_topologysource" (read the current definition first), "delete\\_topologysource".',
     annotations: {

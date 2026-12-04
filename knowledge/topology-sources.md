@@ -26,6 +26,7 @@ Edges only, as JSON on standard output, then `return 0`:
 - The same pair can appear in both directions (an edge is directed). Print duplicates once (a `LinkedHashSet` in Groovy).
 - Reading its own resource's properties works (`hostProps.get("name")`); the script runs on the collector once per matching resource every `collectInterval`.
 - Do not print `vertices` with ids of your own. Older sources show a commented-out `results['vertices']`; leave it out.
+- "create_topologysource" and "update_topologysource" save any script but add `warnings` to the result when it never mentions `edges`, or prints `vertices` and never mentions an ERI. It is a text check (comments ignored), so a script that builds the `edges` key dynamically can ignore the first warning.
 
 ## Where the ERIs come from
 
