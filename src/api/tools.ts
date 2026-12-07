@@ -8,6 +8,8 @@
 import { ALERT_INTERVAL_RULE } from '../utils/helpers/alert-intervals.js';
 import { ALERT_THRESHOLDS_RULE } from '../utils/helpers/alert-thresholds.js';
 
+const AUTO_GROUP_RULE = 'Instance grouping: instanceAutoGroupMethod is "none" (no grouping; instanceAutoGroupMethodParams ""), "regex" (instanceAutoGroupMethodParams is a regular expression matched against the instance name; the match is the group name) or "ilp" (instance-level property; instanceAutoGroupMethodParams is the property name, for example "auto.cluster.name", and instances are grouped by its value). Checked on a portal: any other value, including "property", "name" and "wildvalue", is refused with "invalid instance auto group method".';
+
 const STATUS_DISPLAY_NAMES_RULE = 'statusDisplayNames (words shown for a value in alerts and widgets) is a list of {operator, metricValue, statusDisplayName}: operator is one of EQ, NEQ, GT, GE, LT, LE (GTE and LTE are also accepted), metricValue is a STRING such as "0", statusDisplayName is the text, for example [{operator:"EQ", metricValue:"0", statusDisplayName:"OK"}, {operator:"GT", metricValue:"0", statusDisplayName:"Problem"}]. A shorthand such as "= 0" is not accepted; a missing key is answered with "statusDisplayName can\'t be null", "Metric Value cannot be empty" or "Invalid Operator".';
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { isConciseResultTool } from '../utils/helpers/write-result.js';
@@ -1915,7 +1917,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
         },
         autoDiscoveryConfig: {
           type: 'object',
-          description: 'Auto-discovery configuration, including "method" (shape depends on the discovery method name, e.g. ad_script uses groovyScript with type "embeded" for Groovy, or groovyScript with type "powerShell" for PowerShell; a script sent in winScript is moved to groovyScript with type powerShell).',
+          description: 'Auto-discovery configuration, including "method" (shape depends on the discovery method name, e.g. ad_script uses groovyScript with type "embeded" for Groovy, or groovyScript with type "powerShell" for PowerShell; a script sent in winScript is moved to groovyScript with type powerShell). ' + AUTO_GROUP_RULE,
         },
         enableEriDiscovery: {
           type: 'boolean',
@@ -2011,7 +2013,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
         enableAutoDiscovery: { type: 'boolean', description: 'Whether this DataSource uses Active Discovery' },
         autoDiscoveryConfig: {
           type: 'object',
-          description: 'Auto-discovery configuration. You may send only the parts you change (for example {filters:[...]} or {scheduleInterval:30}): every top-level field you leave out, and every field of method you leave out, is filled in from the saved config, so the saved script is kept (PowerShell: method type "powerShell" with the script in groovyScript). "filters" is a list and replaces the saved one (send [] to remove all). See "get_datasource" for the shape.',
+          description: 'Auto-discovery configuration. You may send only the parts you change (for example {filters:[...]} or {scheduleInterval:30}): every top-level field you leave out, and every field of method you leave out, is filled in from the saved config, so the saved script is kept (PowerShell: method type "powerShell" with the script in groovyScript). "filters" is a list and replaces the saved one (send [] to remove all). See "get_datasource" for the shape. ' + AUTO_GROUP_RULE,
         },
         enableEriDiscovery: { type: 'boolean', description: 'Whether this DataSource uses ERI discovery' },
         eriDiscoveryConfig: {

@@ -1,6 +1,6 @@
 {
     "name": "logicmonitor-mcp-server",
-    "version": "2.14.0",
+    "version": "2.15.0",
     "description": "LogicMonitor Model Context Protocol Server",
     "type": "module",
     "main": "build/servers/index.js",

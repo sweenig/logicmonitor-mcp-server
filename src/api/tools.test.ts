@@ -1040,4 +1040,15 @@ describe('get_collector_installer_command', () => {
     expect(all?.inputSchema.required).toEqual(['collectorId']);
     expect(getLogicMonitorTools(true).some(t => t.name === 'get_collector_installer_command')).toBe(false);
   });
+
+  it('lists the valid instanceAutoGroupMethod values in create_datasource and update_datasource', () => {
+    for (const name of ['create_datasource', 'update_datasource']) {
+      const tool = getLogicMonitorTools(false).find(t => t.name === name);
+      const text = (tool?.inputSchema.properties as any).autoDiscoveryConfig.description as string;
+      expect(text).toContain('instanceAutoGroupMethod');
+      for (const value of ['"none"', '"regex"', '"ilp"', 'instanceAutoGroupMethodParams', 'invalid instance auto group method']) {
+        expect(text).toContain(value);
+      }
+    }
+  });
 });
