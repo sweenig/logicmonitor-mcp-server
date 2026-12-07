@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.15] - 2026-12-07
+- The `create_datasource` and `update_datasource` descriptions now list the valid `autoDiscoveryConfig.instanceAutoGroupMethod` values and what `instanceAutoGroupMethodParams` means for each: `none` (params empty), `regex` (a regular expression on the instance name) and `ilp` (instance-level property: the property name). Checked on a portal: `property`, `name`, `wildvalue` and `ewp` are refused with "invalid instance auto group method".
+
 ## [v2.14] - 2026-12-04
 - `create_topologysource` and `update_topologysource` warn when a script will probably map nothing: the result carries `warnings` if the script never mentions `edges` (or `registerEdge` / `generateTopology`), or prints `vertices` without mentioning an ERI (external resource ID). Comments are ignored, the source is still saved (a script may build its JSON dynamically), and `update_topologysource` checks only when it is sent a `script`. Property sources are not checked.
 
