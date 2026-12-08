@@ -42,56 +42,64 @@ export function projectResult(result: any, paths?: string[]): any {
   return projectPaths(result, paths);
 }
 
-/** Longest array (of at least `min` entries) in a response, found at most `depth` levels down. */
-function findLargestArray(value: any, path: string[], depth: number, min: number): { path: string[]; length: number } | undefined {
-  let best: { path: string[]; length: number } | undefined;
+/** Deepest level of nesting looked at for long lists (graph lines sit at lines[].data, four levels down is plenty). */
+const MAX_CAP_DEPTH = 6;
+
+/** Longest array in a response, found at most MAX_CAP_DEPTH levels down, including arrays inside arrays. */
+function longestArrayLength(value: any, depth = MAX_CAP_DEPTH): number {
+  if (value === null || typeof value !== 'object' || depth === 0) return 0;
   if (Array.isArray(value)) {
-    if (value.length > min) best = { path, length: value.length };
-    return best;
+    return Math.max(value.length, ...value.map(item => longestArrayLength(item, depth - 1)));
   }
-  if (value === null || typeof value !== 'object' || depth === 0) return undefined;
-  for (const [key, child] of Object.entries(value)) {
-    const found = findLargestArray(child, [...path, key], depth - 1, min);
-    if (found && (!best || found.length > best.length)) best = found;
-  }
-  return best;
+  return Math.max(0, ...Object.values(value).map(child => longestArrayLength(child, depth - 1)));
 }
 
 export interface RowCap {
   value: any;
-  /** Present when rows were left out. */
+  /** Present when rows were left out: the list with the most entries before the cut. */
   truncated?: { path: string; total: number; returned: number };
+  /** Every list that was cut, one entry per path (an array inside a list is reported once as "lines[].data"). */
+  allTruncated?: Array<{ path: string; total: number; returned: number }>;
 }
 
 /**
- * Keep the first `maxRows` entries of the largest array in a widget's data (table rows, series points)
- * and report how many there were. Responses whose arrays are all within the limit come back untouched.
+ * Keep the first `maxRows` entries of every list in a widget's data (table rows, series points, graph
+ * line data, gauge history), including lists inside lists, and report each list that was cut. Responses
+ * whose arrays are all within the limit come back untouched.
  */
 export function capRows(data: any, maxRows: number): RowCap {
-  const found = findLargestArray(data, [], 4, maxRows);
-  if (!found) return { value: data };
-  const copy = JSON.parse(JSON.stringify(data));
-  let parent = copy;
-  for (const key of found.path.slice(0, -1)) parent = parent[key];
-  const last = found.path[found.path.length - 1];
-  if (last === undefined) {
-    return { value: copy.slice(0, maxRows), truncated: { path: '(root)', total: found.length, returned: maxRows } };
-  }
-  parent[last] = parent[last].slice(0, maxRows);
-  return { value: copy, truncated: { path: found.path.join('.'), total: found.length, returned: maxRows } };
+  const cuts = new Map<string, { path: string; total: number; returned: number }>();
+  const walk = (value: any, path: string, depth: number): any => {
+    if (value === null || typeof value !== 'object' || depth === 0) return value;
+    if (Array.isArray(value)) {
+      const kept = value.length > maxRows ? value.slice(0, maxRows) : value;
+      if (value.length > maxRows) {
+        const shown = path || '(root)';
+        const seen = cuts.get(shown);
+        cuts.set(shown, { path: shown, total: Math.max(seen?.total ?? 0, value.length), returned: maxRows });
+      }
+      return kept.map(item => walk(item, `${path}[]`, depth - 1));
+    }
+    const out: any = {};
+    for (const [key, child] of Object.entries(value)) out[key] = walk(child, path ? `${path}.${key}` : key, depth - 1);
+    return out;
+  };
+  const value = walk(data, '', MAX_CAP_DEPTH);
+  if (cuts.size === 0) return { value: data };
+  const allTruncated = [...cuts.values()].sort((x, y) => y.total - x.total);
+  return { value, truncated: allTruncated[0], allTruncated };
 }
 
 /**
- * Keep as many entries of the largest array in a widget's data as fit in maxChars (pretty-printed, as sent),
+ * Keep as many entries of each list in a widget's data as fit in maxChars (pretty-printed, as sent),
  * and at least one. For when the row count is not given and a row can be anywhere from 50 to 2,000 characters.
  */
 export function capRowsToSize(data: any, maxChars: number): RowCap {
   const size = (value: unknown) => JSON.stringify(value, null, 2).length;
   if (size(data) <= maxChars) return { value: data };
-  const found = findLargestArray(data, [], 4, 1);
-  if (!found) return { value: data };
   let lo = 1;
-  let hi = found.length;
+  let hi = longestArrayLength(data);
+  if (hi <= 1) return { value: data };
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
     if (size(capRows(data, mid).value) <= maxChars) lo = mid;

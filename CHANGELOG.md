@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.23] - 2026-12-08
+- `get_widget_data` cuts every long list to `maxRows`, not only the largest: a graph widget's `timestamps` and each line's `data`, and a gauge's `historyTimestamps` and `historyValues`, were returned in full (thousands of tokens for one number) because only the single longest list was cut and lists inside `lines[]` were never looked at. The `truncationNote` now names each list that was cut with its total; the default size cap applies to all lists too.
+
 ## [v2.22] - 2026-12-08
 - `create_widget` and `update_widget` refuse a gauge whose `dataPoint.dataSeries` is not `average`, `max` or `min`, with a message naming the valid values. LogicMonitor accepts any other value (`avg`, `last`, `sum`, `first` and `count` were tried) and even returns data for it, but the dashboard then shows "Name is null" instead of the gauge, which only a person looking at the dashboard could see. The gauge descriptions and the `lm://knowledge/dashboards-and-widgets` resource state the rule and now include a complete working gauge config. `timescale` `day`, an empty `displaySettings` and an `rpn` equal to the datapoint name were also checked and are fine.
 
