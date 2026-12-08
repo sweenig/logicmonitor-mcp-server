@@ -2789,12 +2789,16 @@ export class LogicMonitorHandlers {
         }
 
         case 'update_resource_property': {
+          this.assertCustomPropertyName('update_resource_property', args.propertyName);
           const targetName = await this.resolveResourceName(args.deviceId);
-          return this.withResourceTarget(
-            await this.client.updateDeviceProperty(args.deviceId, args.propertyName, args.value),
-            args.deviceId,
-            targetName,
-          );
+          const written = await this.client.updateDeviceProperty(args.deviceId, args.propertyName, args.value);
+          // A name LogicMonitor reserves can come back as an auto or system property that cannot be removed again.
+          const stored = await this.readDeviceProperties(args.deviceId, args.propertyName);
+          const notCustom = stored && stored.length > 0 && !stored.some((p: any) => p.type === 'custom');
+          const warning = notCustom
+            ? `${args.propertyName} now exists as a ${[...new Set(stored!.map((p: any) => p.type))].join('/')} property, not a custom one, so delete_resource_property cannot remove it. Check it with list_resource_properties.`
+            : undefined;
+          return this.withResourceTarget(warning ? { ...written, warning } : written, args.deviceId, targetName);
         }
 
         case 'set_resource_property_bulk': {
@@ -2803,6 +2807,7 @@ export class LogicMonitorHandlers {
           if (args.propertyName === undefined || args.value === undefined) {
             throw new Error('Missing required argument for set_resource_property_bulk: propertyName and value');
           }
+          this.assertCustomPropertyName('set_resource_property_bulk', args.propertyName);
           if ((ids === undefined) === (args.filter === undefined)) {
             throw new Error('set_resource_property_bulk needs exactly one of deviceIds or filter');
           }
@@ -2853,11 +2858,36 @@ export class LogicMonitorHandlers {
 
         case 'delete_resource_property': {
           const targetName = await this.resolveResourceName(args.deviceId);
-          return this.withResourceTarget(
-            await this.client.deleteDeviceProperty(args.deviceId, args.propertyName),
-            args.deviceId,
-            targetName,
-          );
+          // LogicMonitor answers success for an auto or system property but removes nothing, so look first and after.
+          const before = await this.readDeviceProperties(args.deviceId, args.propertyName);
+          if (before && before.length > 0 && !before.some((p: any) => p.type === 'custom')) {
+            const kinds = [...new Set(before.map((p: any) => p.type))].join('/');
+            return this.withResourceTarget({
+              deleted: false,
+              property: args.propertyName,
+              type: kinds,
+              reason: `Not deleted: ${args.propertyName} is a ${kinds} property on this resource, and only custom properties set at this level can be deleted. ` +
+                'An auto property comes from a PropertySource (change or remove it there); a system property is set by LogicMonitor; an inherited one is removed at the group that defines it (delete_resource_group_property).',
+            }, args.deviceId, targetName);
+          }
+          const result = await this.client.deleteDeviceProperty(args.deviceId, args.propertyName);
+          const after = await this.readDeviceProperties(args.deviceId, args.propertyName);
+          if (!after) {
+            return this.withResourceTarget(result, args.deviceId, targetName);
+          }
+          if (after.some((p: any) => p.type === 'custom')) {
+            return this.withResourceTarget({
+              ...result,
+              deleted: false,
+              reason: `LogicMonitor reported success, but ${args.propertyName} is still a custom property on this resource.`,
+            }, args.deviceId, targetName);
+          }
+          const inherited = after.find((p: any) => p.type === 'inherit');
+          return this.withResourceTarget({
+            ...result,
+            deleted: true,
+            ...(inherited ? { note: `An inherited ${args.propertyName}${inherited.inheritedFrom ? ` (from ${inherited.inheritedFrom})` : ''} still applies to this resource.` } : {}),
+          }, args.deviceId, targetName);
         }
 
         case 'schedule_resource_discovery':
@@ -3666,6 +3696,33 @@ export class LogicMonitorHandlers {
     try {
       const device = await this.client.getDevice(deviceId, { fields: 'id,displayName' });
       return (device as any)?.displayName;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * predef.* and auto.* properties are written by a PropertySource. Setting one by hand creates an AUTO property under a
+   * lower-cased name with no property source behind it, and it cannot be removed again (seen with predef.externalResourceID).
+   * system.* is not refused: some (system.categories) really are custom properties.
+   */
+  private assertCustomPropertyName(toolName: string, propertyName: unknown): void {
+    if (typeof propertyName !== 'string' || !/^(predef|auto)\./i.test(propertyName)) return;
+    throw new Error(
+      `${toolName} refused ${propertyName}: predef.* and auto.* properties are set by a PropertySource, not by hand. ` +
+      'Writing one here creates an auto property under a lower-cased name with no property source, and it cannot be removed afterwards. ' +
+      'Use create_propertysource (or update_propertysource) to set it, or pick a custom name.',
+    );
+  }
+
+  /** The exact-name matches of one property on a resource (with their type), or undefined when the lookup fails. */
+  private async readDeviceProperties(deviceId: number, propertyName: string): Promise<any[] | undefined> {
+    try {
+      const found = await this.client.listDeviceProperties(deviceId, {
+        filter: `name:"${propertyName}"`,
+        fields: 'name,type,inheritedFrom',
+      });
+      return (found.items as any[]).filter((p: any) => p.name === propertyName);
     } catch {
       return undefined;
     }

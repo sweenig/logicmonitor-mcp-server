@@ -5120,6 +5120,96 @@ describe('LogicMonitorHandlers', () => {
       expect(mockClient.deleteDeviceProperty).toHaveBeenCalledWith(1, 'test.prop');
     });
 
+    describe('property name guards and delete report', () => {
+      beforeEach(() => {
+        mockClient.getDevice.mockResolvedValue({ id: 1, displayName: 'web-01' });
+        mockClient.updateDeviceProperty.mockResolvedValue({ action: 'created' });
+        mockClient.deleteDeviceProperty.mockResolvedValue({});
+      });
+
+      it('update_resource_property refuses predef.* and auto.* names before writing', async () => {
+        for (const name of ['predef.externalResourceID', 'PREDEF.externalresourceid', 'auto.raweris']) {
+          await expect(handlers.handleToolCall('update_resource_property', { deviceId: 1, propertyName: name, value: 'x' }))
+            .rejects.toThrow(/set by a PropertySource.*create_propertysource/s);
+        }
+        expect(mockClient.updateDeviceProperty).not.toHaveBeenCalled();
+      });
+
+      it('set_resource_property_bulk refuses predef.* before any lookup or write', async () => {
+        await expect(handlers.handleToolCall('set_resource_property_bulk', {
+          deviceIds: [1], propertyName: 'predef.externalResourceID', value: 'x', dryRun: false,
+        })).rejects.toThrow(/predef\.externalResourceID/);
+        expect(mockClient.updateDeviceProperty).not.toHaveBeenCalled();
+      });
+
+      it('update_resource_property allows system.categories and adds no warning when it is custom', async () => {
+        mockClient.listDeviceProperties.mockResolvedValue({ items: [{ name: 'system.categories', type: 'custom' }], total: 1 });
+        const result = await handlers.handleToolCall('update_resource_property', { deviceId: 1, propertyName: 'system.categories', value: 'NoPing' });
+        expect(result).toEqual({ action: 'created', target: { deviceId: 1, displayName: 'web-01' } });
+      });
+
+      it('update_resource_property warns when the property is stored as a non-custom one', async () => {
+        mockClient.listDeviceProperties.mockResolvedValue({ items: [{ name: 'system.hostname', type: 'system' }], total: 1 });
+        const result = await handlers.handleToolCall('update_resource_property', { deviceId: 1, propertyName: 'system.hostname', value: 'x' });
+        expect(result.warning).toMatch(/system property, not a custom one/);
+        expect(result.action).toBe('created');
+      });
+
+      it('update_resource_property still returns the write result when the read-back fails', async () => {
+        mockClient.listDeviceProperties.mockRejectedValue(new Error('500'));
+        const result = await handlers.handleToolCall('update_resource_property', { deviceId: 1, propertyName: 'env', value: 'p' });
+        expect(result).toEqual({ action: 'created', target: { deviceId: 1, displayName: 'web-01' } });
+      });
+
+      it('delete_resource_property does not call the API for an auto property and says why', async () => {
+        mockClient.listDeviceProperties.mockResolvedValue({ items: [{ name: 'predef.externalresourceid', type: 'auto' }], total: 1 });
+        const result = await handlers.handleToolCall('delete_resource_property', { deviceId: 1, propertyName: 'predef.externalresourceid' });
+        expect(result).toMatchObject({ deleted: false, type: 'auto', target: { deviceId: 1 } });
+        expect(result.reason).toMatch(/only custom properties set at this level can be deleted/);
+        expect(mockClient.deleteDeviceProperty).not.toHaveBeenCalled();
+      });
+
+      it('delete_resource_property explains an inherited property without calling the API', async () => {
+        mockClient.listDeviceProperties.mockResolvedValue({ items: [{ name: 'snmp.community', type: 'inherit', inheritedFrom: 'Clients' }], total: 1 });
+        const result = await handlers.handleToolCall('delete_resource_property', { deviceId: 1, propertyName: 'snmp.community' });
+        expect(result).toMatchObject({ deleted: false, type: 'inherit' });
+        expect(result.reason).toContain('delete_resource_group_property');
+        expect(mockClient.deleteDeviceProperty).not.toHaveBeenCalled();
+      });
+
+      it('delete_resource_property reports deleted: true once the custom property is gone', async () => {
+        mockClient.listDeviceProperties
+          .mockResolvedValueOnce({ items: [{ name: 'env', type: 'custom' }], total: 1 })
+          .mockResolvedValueOnce({ items: [], total: 1 });
+        const result = await handlers.handleToolCall('delete_resource_property', { deviceId: 1, propertyName: 'env' });
+        expect(result).toEqual({ deleted: true, target: { deviceId: 1, displayName: 'web-01' } });
+        expect(mockClient.deleteDeviceProperty).toHaveBeenCalledWith(1, 'env');
+      });
+
+      it('delete_resource_property notes an inherited value that now applies', async () => {
+        mockClient.listDeviceProperties
+          .mockResolvedValueOnce({ items: [{ name: 'env', type: 'custom' }], total: 1 })
+          .mockResolvedValueOnce({ items: [{ name: 'env', type: 'inherit', inheritedFrom: 'Clients/WEE' }], total: 1 });
+        const result = await handlers.handleToolCall('delete_resource_property', { deviceId: 1, propertyName: 'env' });
+        expect(result.deleted).toBe(true);
+        expect(result.note).toContain('Clients/WEE');
+      });
+
+      it('delete_resource_property reports deleted: false when the custom property is still there', async () => {
+        mockClient.listDeviceProperties.mockResolvedValue({ items: [{ name: 'env', type: 'custom' }], total: 1 });
+        const result = await handlers.handleToolCall('delete_resource_property', { deviceId: 1, propertyName: 'env' });
+        expect(result.deleted).toBe(false);
+        expect(result.reason).toMatch(/still a custom property/);
+      });
+
+      it('delete_resource_property returns the plain result when the lookups fail', async () => {
+        mockClient.listDeviceProperties.mockRejectedValue(new Error('500'));
+        const result = await handlers.handleToolCall('delete_resource_property', { deviceId: 1, propertyName: 'env' });
+        expect(result).toEqual({ target: { deviceId: 1, displayName: 'web-01' } });
+        expect(mockClient.deleteDeviceProperty).toHaveBeenCalledWith(1, 'env');
+      });
+    });
+
     it('should delete device group property', async () => {
       mockClient.deleteDeviceGroupProperty.mockResolvedValue({});
 
