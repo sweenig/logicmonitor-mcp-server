@@ -28,6 +28,7 @@ import { parseScriptEdits, applyScriptEdits, editedFields, COLLECTION_SCRIPT_FIE
 import { buildTopologySourceBody, topologyScriptWarnings, touchesCollectorAttribute } from '../utils/helpers/topologysource-payload.js';
 import { buildPropertySourceBody } from '../utils/helpers/propertysource-payload.js';
 import { normalizeCollectorAttribute, normalizeAutoDiscoveryConfig, mergeAutoDiscoveryConfig, mergeCollectorAttribute, isPowerShellType, fillDatapointsFromSaved, mergeDatapointPatch, findDroppedDatapoints, findDroppedConfigChecks } from '../utils/helpers/datasource-payload.js';
+import { parseTopologyOutput, checkTopologyJson, mentionsEri, edgeEnds, eriValuesFromProperties } from '../utils/helpers/topology-test.js';
 import { parseDiscoveryOutput, evaluateDatapoints, stripReturnHeader, datapointWarnings, describeScriptRun } from '../utils/helpers/datasource-test.js';
 import { buildGraphBody } from '../utils/helpers/datasource-graph.js';
 import { runDebugCommand, fetchDebugResult, normalizeWaitSeconds } from '../utils/helpers/debug-command.js';
@@ -190,6 +191,12 @@ function compactAlertWidgetRow(row: any): any {
 
 /** test_datasource cuts each script's raw output to this many characters unless verbose. */
 const MAX_TEST_OUTPUT_CHARS = 2000;
+
+/** test_topologysource returns this many edges unless maxEdges says otherwise. */
+const DEFAULT_TEST_MAX_EDGES = 50;
+
+/** checkEris reads the ERIs of at most this many resources. */
+const ERI_CHECK_MAX_RESOURCES = 1000;
 
 /** Fields of a config version returned by list_resource_configs unless the caller asks for others (no config text or diff). */
 const DEFAULT_CONFIG_VERSION_FIELDS = 'id,version,pollTimestamp,configStatus,changeStatus,comparedWith,configErrMsg,instanceName,dataSourceName,deviceDisplayName';
@@ -1012,14 +1019,10 @@ export class LogicMonitorHandlers {
     return (dataSource?.dataPoints ?? []).map((dp: any) => ({ id: dp.id, name: dp.name }));
   }
 
-  /**
-   * Run a saved script DataSource against a resource: its Active Discovery script (if any) and its
-   * collection script, on a usable collector with the resource's properties bound, then apply each
-   * datapoint's post-processor to the output to show the values per instance.
-   */
-  private async testDataSource(args: any): Promise<any> {
-    const device: any = await this.client.getDevice(args.deviceId, { fields: 'id,displayName,preferredCollectorId' });
-    const collectorId = args.collectorId ?? device?.preferredCollectorId;
+  /** The resource and the collector a test runs on: collectorId if given, else the resource's preferred one; refuses a collector that is down. */
+  private async pickTestCollector(deviceId: number, collectorIdArg: number | undefined): Promise<{ collectorId: number; collector: any }> {
+    const device: any = await this.client.getDevice(deviceId, { fields: 'id,displayName,preferredCollectorId' });
+    const collectorId = collectorIdArg ?? device?.preferredCollectorId;
     if (!collectorId) {
       throw new InvalidArgumentError('The resource has no preferred collector; pass collectorId');
     }
@@ -1032,6 +1035,16 @@ export class LogicMonitorHandlers {
         ['Pass collectorId of a collector that is up (see list_collectors)'],
       );
     }
+    return { collectorId, collector };
+  }
+
+  /**
+   * Run a saved script DataSource against a resource: its Active Discovery script (if any) and its
+   * collection script, on a usable collector with the resource's properties bound, then apply each
+   * datapoint's post-processor to the output to show the values per instance.
+   */
+  private async testDataSource(args: any): Promise<any> {
+    const { collectorId, collector } = await this.pickTestCollector(args.deviceId, args.collectorId);
 
     const ds: any = await this.client.getDataSource(args.dataSourceId);
     const attr = ds?.collectorAttribute ?? {};
@@ -1090,6 +1103,107 @@ export class LogicMonitorHandlers {
       result.results = [{ datapoints: evaluateDatapoints(ds.dataPoints, output, undefined, collectionReturnValue) }];
     }
     return isTrue(args.verbose) ? result : this.compactTestResult(result, Number(args.maxInstances ?? DEFAULT_TEST_MAX_INSTANCES));
+  }
+
+  /**
+   * test_topologysource: run a TopologySource's script (saved, or inline) on a collector with the resource's
+   * properties bound, and check the edges it printed. Real collection cannot be forced; this runs the
+   * script the way "execute_groovy_script" with hostId does.
+   */
+  private async testTopologySource(args: any): Promise<any> {
+    const hasId = args.topologySourceId !== undefined && args.topologySourceId !== null;
+    const hasScript = typeof args.script === 'string' && args.script !== '';
+    if (hasId === hasScript) {
+      throw new InvalidArgumentError('Provide exactly one of topologySourceId (a saved TopologySource) or script (an inline Groovy script)');
+    }
+
+    let script: string = args.script;
+    let source: any;
+    if (hasId) {
+      source = await this.client.getTopologySource(args.topologySourceId, { fields: 'id,name,collectionMethod,collectorAttribute' });
+      if (source?.collectionMethod === 'property') {
+        throw new InvalidArgumentError('This TopologySource uses collectionMethod "property": it maps a resource property to edges and has no script to run. Check that the resource has the property (list_resource_properties) and that its values are registered ERIs.');
+      }
+      const attr = source?.collectorAttribute ?? {};
+      if (isPowerShellType(attr.scriptType)) {
+        throw new InvalidArgumentError(
+          'test_topologysource cannot run PowerShell TopologySources: the collector\'s !posh command runs a script file on the collector host, not script text saved in a TopologySource. '
+          + 'To test: save the script as a .ps1 on a Windows collector and run it with execute_powershell_script (scriptPath, hostId).',
+        );
+      }
+      if (typeof attr.groovyScript !== 'string' || attr.groovyScript === '') {
+        throw new InvalidArgumentError('The TopologySource has no script to run (collectorAttribute.groovyScript is empty)');
+      }
+      script = attr.groovyScript;
+    }
+
+    const { collectorId, collector } = await this.pickTestCollector(args.deviceId, args.collectorId);
+    const run = await runDebugCommand(this.client, `!groovy hostId=${args.deviceId} \n${script}`, collectorId, { waitSeconds: args.waitSeconds });
+
+    const result: Record<string, any> = {
+      ...(hasId ? { topologySourceId: args.topologySourceId, topologySourceName: source?.name } : {}),
+      deviceId: args.deviceId,
+      collectorId,
+      collectorUsed: collector?.description,
+    };
+    if (run.pending) return { ...result, ...run };
+
+    const output = String(run.output ?? '');
+    const warnings: string[] = [];
+    const details = this.scriptRunDetails(run, 'The script', warnings);
+    const parsed = parseTopologyOutput(output);
+    const cut = capText(stripReturnHeader(output), MAX_TEST_OUTPUT_CHARS);
+
+    let edges: any[] = [];
+    if (parsed.json) {
+      const checked = checkTopologyJson(parsed.json, mentionsEri(script));
+      edges = checked.edges;
+      warnings.push(...checked.warnings);
+    } else if (parsed.problem && !warnings.some(w => w.includes('printed nothing'))) {
+      warnings.push(parsed.problem);
+    }
+
+    const maxEdges = Number.isFinite(Number(args.maxEdges)) && Number(args.maxEdges) >= 0 ? Math.floor(Number(args.maxEdges)) : DEFAULT_TEST_MAX_EDGES;
+    result.returned = parsed.json !== undefined && Array.isArray(parsed.json.edges);
+    result.edgeCount = edges.length;
+    result.edges = edges.slice(0, maxEdges);
+    if (edges.length > maxEdges) result.edgesOmitted = edges.length - maxEdges;
+
+    if (isTrue(args.checkEris) && edges.length > 0) {
+      result.eriCheck = await this.checkEdgeEris(edges);
+    }
+
+    if (warnings.length > 0) result.warnings = warnings;
+    result.output = cut.text;
+    if (cut.omitted > 0) result.outputCharsOmitted = cut.omitted;
+    return { ...result, ...details };
+  }
+
+  /**
+   * Compare edge ends with the predef.externalResourceID of every resource that has the property (a filter on
+   * autoProperties, which is where LogicMonitor keeps it; at most ERI_CHECK_MAX_RESOURCES are read). Instance
+   * ERIs (from Active Discovery) are not looked at, so an end listed here may still be an instance's ERI;
+   * the result says how far the check looked.
+   */
+  private async checkEdgeEris(edges: any[]): Promise<Record<string, any>> {
+    const listed: any = await this.client.listResources({
+      size: ERI_CHECK_MAX_RESOURCES,
+      filter: 'autoProperties.name:predef.externalresourceid',
+      fields: 'id,autoProperties',
+    });
+    const items: any[] = listed?.items ?? [];
+    const registered = new Set<string>();
+    for (const item of items) {
+      for (const value of eriValuesFromProperties(item?.autoProperties)) registered.add(value);
+    }
+    const unregistered = edgeEnds(edges).filter(end => !registered.has(end));
+    const cutOff = items.length >= ERI_CHECK_MAX_RESOURCES;
+    return {
+      unregisteredEnds: unregistered,
+      lookedAt: `Compared with predef.externalResourceID on the ${items.length} resource(s) that have it (${registered.size} ERIs).`
+        + ' ERIs that Active Discovery gave to instances were not checked, so an unregistered end may still belong to an instance (list_resource_instances shows them).'
+        + (cutOff ? ` Only the first ${ERI_CHECK_MAX_RESOURCES} such resources were read, so an unregistered end may belong to one that was left out.` : ''),
+    };
   }
 
   /**
@@ -1708,6 +1822,9 @@ export class LogicMonitorHandlers {
 
         case 'test_datasource':
           return await this.testDataSource(args);
+
+        case 'test_topologysource':
+          return await this.testTopologySource(args);
 
         case 'get_datasource_scripts': {
           const dataSource = await this.client.getDataSource(args.dataSourceId);

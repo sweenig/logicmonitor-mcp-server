@@ -653,6 +653,7 @@ The server provides 158 tools for comprehensive LogicMonitor operations. Tools a
 - `execute_groovy_script` - Typed wrapper to run a Groovy script (path or inline body) on a collector
 - `execute_powershell_script` - Typed wrapper to run a PowerShell script on a Windows collector
 - `test_datasource` - Run a saved script/batchscript DataSource (discovery + collection) against a resource and show the datapoint values per instance
+- `test_topologysource` - Run a TopologySource script (saved or inline) against a resource and check the edges it printed (from/to/type, vertices, optionally unregistered ERIs)
 
 ### Website Monitoring
 
