@@ -2321,12 +2321,11 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n- groupId/groupName: Which folder dashboard is in' +
       '\n- sharable: Whether dashboard is public/private' +
       '\n\n**Use cases:** ' +
-      '\n- Clone dashboard to create similar one' +
-      '\n- Export dashboard configuration for backup' +
+      '\n- To clone or back up a dashboard use "export\\_dashboard" (a portable file with every widget) and "import\\_dashboard"; this tool returns the dashboard record only' +
       '\n- Audit which resources/devices/metrics are being visualized' +
       '\n- Document dashboard purpose and widgets' +
       '\n\n**Workflow:** Use "list\\_dashboards" to find dashboardId, then get details, then "generate\\_dashboard\\_link" to get shareable URL. ' +
-      '\n\n**Related tools:** "list\\_dashboards" (find dashboard), "generate\\_dashboard\\_link" (get URL), "update\\_dashboard" (modify), "list\\_dashboard\\_groups" (browse folders).',
+      '\n\n**Related tools:** "list\\_dashboards" (find dashboard), "export\\_dashboard" (backup or clone, with all widgets), "generate\\_dashboard\\_link" (get URL), "update\\_dashboard" (modify), "list\\_dashboard\\_groups" (browse folders).',
     annotations: {
       title: 'Get dashboard details',
       readOnlyHint: true,
@@ -2365,7 +2364,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n\n**Dashboard workflow:** ' +
       '\n- Create empty dashboard with name and folder' +
       '\n- Use LogicMonitor UI to add widgets visually (easier than JSON)' +
-      '\n- Use "get\\_dashboard" to export widgetsConfig for cloning' +
+      '\n- To clone an existing dashboard use "export\\_dashboard" and "import\\_dashboard" instead of building widgetsConfig by hand' +
       '\n- Use "generate\\_dashboard\\_link" to get shareable URL' +
       '\n\n**Common dashboard types:** ' +
       '\n\n**NOC/SOC Dashboard:** ' +
@@ -2388,9 +2387,9 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n- Use groups to organize dashboards by team/function' +
       '\n- Make critical dashboards "sharable" for NOC displays' +
       '\n- Use widgetTokens for dynamic filtering (##defaultDeviceGroup##)' +
-      '\n- Clone existing dashboards using "get\\_dashboard" widgetsConfig' +
+      '\n- Clone existing dashboards with "export\\_dashboard" and "import\\_dashboard"' +
       '\n\n**After creation:** Use "generate\\_dashboard\\_link" to get the full URL for sharing or embedding. ' +
-      '\n\n**Related tools:** "generate\\_dashboard\\_link" (get URL), "list\\_dashboards" (browse existing), "get\\_dashboard" (export for cloning), "update\\_dashboard" (modify).',
+      '\n\n**Related tools:** "generate\\_dashboard\\_link" (get URL), "list\\_dashboards" (browse existing), "export\\_dashboard" and "import\\_dashboard" (clone), "update\\_dashboard" (modify).',
     annotations: {
       title: 'Create dashboard',
       readOnlyHint: false,
@@ -2464,7 +2463,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       'Updating widgetsConfig directly is complex (large JSON). Easier to: ' +
       '\n- Modify widgets in LogicMonitor UI' +
       '\n- Use API only for name/description/folder changes' +
-      '\n- Or use "get\\_dashboard" to export, modify JSON, then update' +
+      '\n- Or "export\\_dashboard", edit the file, then "import\\_dashboard" it as a new dashboard (an import creates a dashboard; it does not overwrite this one)' +
       '\n\n**Best practice:** Use "get\\_dashboard" first to see current configuration, then update specific fields. ' +
       '\n\n**After update:** Use "generate\\_dashboard\\_link" to get updated URL if needed. ' +
       '\n\n**Related tools:** "get\\_dashboard" (review before update), "list\\_dashboards" (find dashboard), "generate\\_dashboard\\_link" (get new URL).',
@@ -2620,7 +2619,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n\n**Before deleting - check:** ' +
       '\n- Use "get\\_dashboard" to verify it\'s the correct dashboard' +
       '\n- Check if dashboard is widely shared/used' +
-      '\n- Consider exporting configuration for backup (via "get\\_dashboard")' +
+      '\n- Consider exporting the dashboard for backup with "export\\_dashboard" (restore with "import\\_dashboard")' +
       '\n- Notify users if it\'s a team dashboard' +
       '\n\n**Impact of deletion:** ' +
       '\n- NOC/SOC displays showing this dashboard will break' +
@@ -2631,10 +2630,10 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n- Rename to "ARCHIVED - [name]" instead of deleting' +
       '\n- Move to "Archived" folder' +
       '\n- Make private (sharable: false) instead of deleting' +
-      '\n- Export configuration via "get\\_dashboard" before deleting' +
+      '\n- Export it with "export\\_dashboard" before deleting' +
       '\n\n**Best practice:** Export dashboard configuration before deletion in case you need to recreate it. ' +
-      '\n\n**Workflow:** Use "get\\_dashboard" to backup/verify, then delete. ' +
-      '\n\n**Related tools:** "get\\_dashboard" (backup before delete), "list\\_dashboards" (find dashboard), "update\\_dashboard" (archive instead of delete).',
+      '\n\n**Workflow:** Use "export\\_dashboard" to back up and "get\\_dashboard" to verify, then delete. ' +
+      '\n\n**Related tools:** "export\\_dashboard" (backup before delete), "get\\_dashboard" (verify), "list\\_dashboards" (find dashboard), "update\\_dashboard" (archive instead of delete).',
     annotations: {
       title: 'Delete dashboard',
       readOnlyHint: false,

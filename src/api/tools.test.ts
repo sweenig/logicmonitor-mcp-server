@@ -213,6 +213,17 @@ describe('getLogicMonitorTools', () => {
         expect(toolNames).toContain('export_dashboard');
         expect(toolNames).toContain('import_dashboard');
       });
+
+      it('points to export_dashboard (not a get_dashboard copy) for backup and cloning', () => {
+        const tools = getLogicMonitorTools(false);
+        for (const name of ['get_dashboard', 'create_dashboard', 'update_dashboard', 'delete_dashboard']) {
+          const description = tools.find(t => t.name === name)?.description ?? '';
+          expect(description).toContain('export\\_dashboard');
+          expect(description).not.toMatch(/get\\_dashboard" (to export|widgetsConfig)|export[^.\n]*via "get\\_dashboard"|Export configuration via/i);
+        }
+        expect(tools.find(t => t.name === 'get_dashboard')?.description).not.toMatch(/Clone dashboard to create similar one|Export dashboard configuration for backup/);
+        expect(tools.find(t => t.name === 'create_dashboard')?.description).toContain('import\\_dashboard');
+      });
     });
 
     describe('Collector Tools', () => {

@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.24] - 2026-12-08
+- The `get_dashboard`, `create_dashboard`, `update_dashboard` and `delete_dashboard` descriptions now point to `export_dashboard` and `import_dashboard` for backup and cloning; they used to tell callers to copy a dashboard by hand from `get_dashboard`'s `widgetsConfig`, which does not give an importable file, so the export and import tools were never found. A test fails if one of the four stops naming `export_dashboard`.
+
 ## [v2.23] - 2026-12-08
 - `get_widget_data` cuts every long list to `maxRows`, not only the largest: a graph widget's `timestamps` and each line's `data`, and a gauge's `historyTimestamps` and `historyValues`, were returned in full (thousands of tokens for one number) because only the single longest list was cut and lists inside `lines[]` were never looked at. The `truncationNote` now names each list that was cut with its total; the default size cap applies to all lists too.
 
