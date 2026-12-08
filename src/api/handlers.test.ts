@@ -3715,6 +3715,51 @@ describe('LogicMonitorHandlers', () => {
       });
     });
 
+    describe('gauge dataPoint.dataSeries', () => {
+      const point = (dataSeries?: string) => ({ dataPointName: 'planDeliveredPercent', dataPointId: 1, aggregateFunction: 'SUM', ...(dataSeries === undefined ? {} : { dataSeries }) });
+
+      it.each(['avg', 'last', 'sum', 'first', 'count', 'Average'])('create_widget refuses a gauge with dataSeries %s, naming the valid ones', async (value) => {
+        mockClient.createWidget.mockReset();
+        await expect(handlers.handleToolCall('create_widget', {
+          name: 'g', type: 'gauge', dashboardId: 1, config: { dataPoint: point(value) },
+        })).rejects.toThrow(/dataSeries must be one of average, max, min/);
+        expect(mockClient.createWidget).not.toHaveBeenCalled();
+      });
+
+      it.each(['average', 'max', 'min'])('create_widget accepts dataSeries %s, also as a JSON string, and a dataPoint without one', async (value) => {
+        mockClient.createWidget.mockReset();
+        mockClient.createWidget.mockResolvedValue({ id: 9 });
+        await handlers.handleToolCall('create_widget', { name: 'g', type: 'gauge', dashboardId: 1, config: { dataPoint: point(value) } });
+        await handlers.handleToolCall('create_widget', { name: 'g', type: 'gauge', dashboardId: 1, config: { dataPoint: JSON.stringify(point(value)) } });
+        await handlers.handleToolCall('create_widget', { name: 'g', type: 'gauge', dashboardId: 1, config: { dataPoint: point() } });
+        expect(mockClient.createWidget).toHaveBeenCalledTimes(3);
+      });
+
+      it('create_widget leaves dataSeries of other widget types alone', async () => {
+        mockClient.createWidget.mockReset();
+        mockClient.createWidget.mockResolvedValue({ id: 9 });
+        await handlers.handleToolCall('create_widget', { name: 'b', type: 'bigNumber', dashboardId: 1, config: { dataPoint: point('last') } });
+        expect(mockClient.createWidget).toHaveBeenCalledTimes(1);
+      });
+
+      it('update_widget refuses a gauge dataSeries after looking the type up, and changes nothing', async () => {
+        mockClient.updateWidget.mockReset();
+        mockClient.getWidget.mockResolvedValue({ type: 'gauge' });
+        await expect(handlers.handleToolCall('update_widget', { widgetId: 7, config: { dataPoint: point('avg') } })).rejects.toThrow(/dataSeries must be one of/);
+        expect(mockClient.updateWidget).not.toHaveBeenCalled();
+      });
+
+      it('update_widget accepts a valid gauge dataSeries and any value on another widget type', async () => {
+        mockClient.updateWidget.mockReset();
+        mockClient.updateWidget.mockResolvedValue({ id: 7 });
+        mockClient.getWidget.mockResolvedValue({ type: 'gauge' });
+        await handlers.handleToolCall('update_widget', { widgetId: 7, config: { dataPoint: point('max') } });
+        mockClient.getWidget.mockResolvedValue({ type: 'bigNumber' });
+        await handlers.handleToolCall('update_widget', { widgetId: 8, config: { dataPoint: point('last') } });
+        expect(mockClient.updateWidget).toHaveBeenCalledTimes(2);
+      });
+    });
+
     describe('find_widgets_using_datasource', () => {
       it('lists the widgets naming the text, searching every widget unless a dashboard is given', async () => {
         mockClient.listWidgets.mockResolvedValue({ total: 2, items: [
