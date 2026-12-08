@@ -3410,6 +3410,65 @@ describe('LogicMonitorHandlers', () => {
         expect(mockClient.updateWidget).not.toHaveBeenCalled();
       });
 
+      describe('update_widget contentEdits', () => {
+        const body = '<p>a</p>\n<p>a</p>\n<script>var m = {"&": "&"};</script>';
+        beforeEach(() => {
+          mockClient.updateWidget.mockReset();
+          mockClient.getWidget.mockReset();
+          mockClient.updateWidget.mockImplementation(async (_id: any, w: any) => ({ id: 5, type: 'text', content: w.content }) as any);
+        });
+
+        it('applies a single match and reports the count, not the content', async () => {
+          mockClient.getWidget.mockResolvedValue({ type: 'text', content: body } as any);
+          const result: any = await handlers.handleToolCall('update_widget', {
+            widgetId: 5, contentEdits: [{ find: '{"&": "&"}', replace: '{"&": "&amp;"}' }],
+          });
+          expect(mockClient.updateWidget.mock.calls[0][1].content).toBe(body.replace('"&": "&"', '"&": "&amp;"'));
+          expect(result.contentEdits).toEqual({ replacements: 1 });
+          expect(result.content).toMatch(/characters/);
+        });
+
+        it('returns the content with returnFull', async () => {
+          mockClient.getWidget.mockResolvedValue({ type: 'text', content: body } as any);
+          const result: any = await handlers.handleToolCall('update_widget', {
+            widgetId: 5, contentEdits: [{ find: 'var m', replace: 'let m' }], returnFull: true,
+          });
+          expect(result.content).toContain('let m');
+        });
+
+        it('refuses no match, changing nothing', async () => {
+          mockClient.getWidget.mockResolvedValue({ type: 'text', content: body } as any);
+          await expect(handlers.handleToolCall('update_widget', {
+            widgetId: 5, contentEdits: [{ find: 'nope', replace: 'x' }],
+          })).rejects.toThrow(/0 matches/);
+          expect(mockClient.updateWidget).not.toHaveBeenCalled();
+        });
+
+        it('refuses several matches, naming the count, unless replaceAll', async () => {
+          mockClient.getWidget.mockResolvedValue({ type: 'text', content: body } as any);
+          await expect(handlers.handleToolCall('update_widget', {
+            widgetId: 5, contentEdits: [{ find: '<p>a</p>', replace: '<p>b</p>' }],
+          })).rejects.toThrow(/matches 2 times/);
+          expect(mockClient.updateWidget).not.toHaveBeenCalled();
+          const result: any = await handlers.handleToolCall('update_widget', {
+            widgetId: 5, contentEdits: JSON.stringify([{ find: '<p>a</p>', replace: '<p>b</p>', replaceAll: 'true' }]),
+          });
+          expect(mockClient.updateWidget.mock.calls[0][1].content).toBe(body.split('<p>a</p>').join('<p>b</p>'));
+          expect(result.contentEdits).toEqual({ replacements: 2 });
+        });
+
+        it('refuses a non-text widget and a call that also sends config.content', async () => {
+          mockClient.getWidget.mockResolvedValue({ type: 'gauge' } as any);
+          await expect(handlers.handleToolCall('update_widget', {
+            widgetId: 5, contentEdits: [{ find: 'a', replace: 'b' }],
+          })).rejects.toThrow(/only applies to text widgets/);
+          await expect(handlers.handleToolCall('update_widget', {
+            widgetId: 5, config: { content: 'x' }, contentEdits: [{ find: 'a', replace: 'b' }],
+          })).rejects.toThrow(/not both/);
+          expect(mockClient.updateWidget).not.toHaveBeenCalled();
+        });
+      });
+
       it('update_widget accepts a clean rename and an update with no name', async () => {
         mockClient.updateWidget.mockReset();
         mockClient.updateWidget.mockResolvedValue({ id: 5 } as any);

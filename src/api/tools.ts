@@ -2821,7 +2821,8 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n- Change theme/interval/timescale' +
       '\n- Update type-specific config (e.g., edit an "html" widget\'s script, change a graph widget\'s datapoints) via the "config" field' +
       '\n- Dynamic table row limit: config.topX of 1-25, or -1 for all rows (other values are refused)' +
-      '\n\n**Text widget (type:"text"):** change its HTML and script with config.content (send the whole new content; a call without config leaves it untouched). Read the MCP resource "lm://knowledge/text-widget-javascript" before editing a script that calls the LogicMonitor API. ' +
+      '\n\n**Text widget (type:"text"):** change its HTML and script with config.content (send the whole new content; a call without config leaves it untouched), or change part of it with "contentEdits" (below) so a one-token fix does not mean resending the body. Read the MCP resource "lm://knowledge/text-widget-javascript" before editing a script that calls the LogicMonitor API. ' +
+      '\n\n**Partial edit of a text widget:** pass "contentEdits", a list of {find, replace, replaceAll?}; the tool reads the saved content, applies the edits in order and saves the result. Each find must match exactly once (whitespace and line endings included) unless replaceAll is true; otherwise the whole call is refused, changing nothing, with the match count. Only for text widgets, and not together with config.content. The result gives contentEdits.replacements and not the content (returnFull: true for it). Example: [{"find":"\\"&\\": \\"&\\"","replace":"\\"&\\": \\"&amp;\\""}]. ' +
       '\n\n**Saved map (type:"savedMap"):** point it at another map with config.savedMapId (the id of a map saved in the portal UI under Maps; "mapId" is not a field and is refused). No tool lists maps; read the id from the map\'s URL in the UI. Check the result with "get\\_widget" (savedMapName, savedMapGroupName). ' +
       '\n\n**Workflow:** Use "get\\_widget" first to see current values, then send only the fields you want changed. ' +
       '\n\n**Careful:** "config" is sent as given, and a nested object such as "displaySettings" or "filters" should be treated as replacing the existing one (not verified to merge): send all of it, or use "columns" for alert list columns.' +
@@ -2867,6 +2868,10 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
         columns: {
           type: 'array',
           description: 'Alert list widgets: column changes applied to the current column list, each {columnKey | token, visible?, columnLabel?, columnSize?, after?}. columnKey changes an existing column; token (such as ##auto.sdt.admin## or ##ALERTVALUEDISPLAYSTATUSNAME##) adds a custom column.',
+        },
+        contentEdits: {
+          type: 'array',
+          description: 'Text widgets: find-and-replace edits of the saved content, each {find, replace, replaceAll?}, applied in order. find is exact text and must match once unless replaceAll is true (zero or several matches refuse the call, changing nothing). Not together with config.content.',
         },
         tableColumns: {
           type: 'array',
