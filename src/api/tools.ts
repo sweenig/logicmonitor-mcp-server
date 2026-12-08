@@ -4848,6 +4848,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n\n**Set custom alert threshold:** ' +
       '{deviceId: 123, propertyName: "cpu.threshold", value: "85"} ' +
       '\n\n**Workflow:** Use "list\\_resource\\_properties" to see current properties; update and add use the same call. ' +
+      '\n\n**Refused names:** `predef.*` and `auto.*` (for example predef.externalResourceID) are set by a PropertySource, not by hand. Writing one here would create an auto property under a lower-cased name with no property source, and it could not be removed afterwards, so the call is refused before anything is written: use "create\\_propertysource" (or "update\\_propertysource") instead. After a write the tool reads the property back, and the result carries a `warning` if it is stored as anything but a custom property (for example some `system.*` names). `system.categories` is a normal custom property and is allowed. ' +
       '\n\n**Related tools:** "list\\_resource\\_properties" (view all properties), "update\\_resource" (update multiple properties), "update\\_resource\\_group" (set group-level properties).',
     annotations: {
       title: 'Update resource/device properties',
@@ -4879,6 +4880,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n\n**What this does:** For each resource in "deviceIds" (or each resource matching "filter"), reads the current value of the property and, unless "dryRun" is true, sets it. Every resource gets its own result row: `{deviceId, displayName, oldValue, newValue, status}`. One failure does not stop the rest. ' +
       '\n\n**Dry run is the default.** Without "dryRun": false nothing is written; the rows show what would change (status "would-create", "would-update" or "unchanged"). Review them, then repeat the call with "dryRun": false. Written rows have status "created", "updated", "unchanged" or "error". ' +
       '\n\n**Required:** "propertyName", "value", and either "deviceIds" or "filter" (not both). At most 100 resources per call. ' +
+      '\n\n**Refused names:** `predef.*` and `auto.*` are set by a PropertySource, not by hand, and the call is refused (see "update\\_resource\\_property"). ' +
       '\n\n**Example:** {deviceIds: [101, 102], propertyName: "location.snow.sysid", value: "abc123"} then the same with dryRun: false. ' +
       '\n\n**Related tools:** "update\\_resource\\_property" (one resource), "list\\_resource\\_properties" (view properties).',
     annotations: {
@@ -4919,7 +4921,8 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
     description: 'Delete a custom property from a resource/device in LogicMonitor (LM) monitoring. ' +
       '\n\n**What this does:** Removes one resource/device-level custom property by name. Other properties are untouched (unlike "update\\_resource", which replaces the whole list). ' +
       '\n\n**⚠️ Notes:** ' +
-      '\n- Only custom properties set at this level can be deleted; system properties and values inherited from a parent group cannot' +
+      '\n- Only custom properties set at this level can be deleted. For an auto, system or inherited property LogicMonitor answers success but removes nothing, so the tool looks the property up first and, when it is not custom, returns `deleted: false` with the reason instead of calling the API (an auto property comes from a PropertySource; an inherited one is removed at the group that defines it)' +
+      '\n- After a delete the tool reads the property back: `deleted: true` when no custom property remains (with a `note` if an inherited value now applies), `deleted: false` if it is still there. If the read-back fails the plain result is returned' +
       '\n- If a parent group defines the same property, that inherited value applies again after deletion' +
       '\n- Deleting a property that credentials, appliesTo logic, or alert rules depend on can change monitoring immediately' +
       '\n- Fails with 404 if the property does not exist at this level' +

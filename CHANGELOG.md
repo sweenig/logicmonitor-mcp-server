@@ -7,6 +7,10 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.16] - 2026-12-08
+- `update_resource_property` and `set_resource_property_bulk` refuse `predef.*` and `auto.*` property names before writing anything, with a message that points to `create_propertysource`: a PropertySource sets those, and writing one by hand created an auto property under a lower-cased name (seen with `predef.externalResourceID`) that could not be removed afterwards. `update_resource_property` also reads the property back and adds a `warning` if it is stored as anything but a custom property. `system.*` names are allowed (`system.categories` is a normal custom property).
+- `delete_resource_property` no longer reports success for a property it did not delete. It looks the property up first: an auto, system or inherited property returns `deleted: false` with the reason (LogicMonitor answers success but removes nothing), and a custom property is read back after the delete and reported as `deleted: true` (with a `note` when an inherited value now applies) or `deleted: false` if it is still there. If the lookup fails the plain result is returned as before.
+
 ## [v2.15] - 2026-12-07
 - The `create_datasource` and `update_datasource` descriptions now list the valid `autoDiscoveryConfig.instanceAutoGroupMethod` values and what `instanceAutoGroupMethodParams` means for each: `none` (params empty), `regex` (a regular expression on the instance name) and `ilp` (instance-level property: the property name). Checked on a portal: `property`, `name`, `wildvalue` and `ewp` are refused with "invalid instance auto group method".
 
