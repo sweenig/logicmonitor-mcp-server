@@ -802,6 +802,13 @@ describe('getLogicMonitorTools', () => {
       });
     });
 
+    it('get_resource_instance_data takes no fields argument and its description says why', () => {
+      const tool = getLogicMonitorTools(false).find(t => t.name === 'get_resource_instance_data');
+      expect(tool?.inputSchema.properties).not.toHaveProperty('fields');
+      expect(tool?.description).toContain('does not take "fields"');
+      expect(tool?.description).toContain('summarize:true');
+    });
+
     it('should support fields parameter in get tools', () => {
       const tools = getLogicMonitorTools(false);
       const getTools = tools.filter(t => t.name.startsWith('get_'));
@@ -810,6 +817,8 @@ describe('getLogicMonitorTools', () => {
         const properties = tool.inputSchema.properties || {};
 
         // Most get tools should support fields parameter
+        // The exempt tools return a data series, a script or a derived value rather than a record, so there are no
+        // keys to pick from; get_resource_instance_data selects series with datapoints and shrinks them with summarize.
         if (tool.name !== 'get_resource_instance_data' &&
             tool.name !== 'get_topology' &&
             tool.name !== 'get_widget_data' &&
