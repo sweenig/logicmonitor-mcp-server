@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.17] - 2026-12-08
+- `update_datasource` no longer warns that datapoints were "recreated" when it adds a genuinely new datapoint (with `patchDataPoints` or in a full list). The warning now appears only when a datapoint sent without an `id` replaces a saved datapoint of the same name (needs `allowDatapointRemoval`), or when the saved list could not be read to check.
+
 ## [v2.16] - 2026-12-08
 - `update_resource_property` and `set_resource_property_bulk` refuse `predef.*` and `auto.*` property names before writing anything, with a message that points to `create_propertysource`: a PropertySource sets those, and writing one by hand created an auto property under a lower-cased name (seen with `predef.externalResourceID`) that could not be removed afterwards. `update_resource_property` also reads the property back and adds a `warning` if it is stored as anything but a custom property. `system.*` names are allowed (`system.categories` is a normal custom property).
 - `delete_resource_property` no longer reports success for a property it did not delete. It looks the property up first: an auto, system or inherited property returns `deleted: false` with the reason (LogicMonitor answers success but removes nothing), and a custom property is read back after the delete and reported as `deleted: true` (with a `note` when an inherited value now applies) or `deleted: false` if it is still there. If the lookup fails the plain result is returned as before.

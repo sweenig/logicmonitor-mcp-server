@@ -1980,7 +1980,7 @@ describe('LogicMonitorHandlers', () => {
         expect(mockClient.createDataSource).not.toHaveBeenCalled();
       });
 
-      it('does not blank scripts on update, and warns about datapoints sent without an id', async () => {
+      it('does not blank scripts on update, and does not warn about a genuinely new datapoint', async () => {
         mockClient.updateDataSource.mockResolvedValue({ id: 5 });
         const result: any = await handlers.handleToolCall('update_datasource', {
           dataSourceId: 5, collectMethod: 'script', collectorAttribute: { groovyScript: 'y' }, dataPoints: [{ name: 'new' }],
@@ -1988,7 +1988,51 @@ describe('LogicMonitorHandlers', () => {
         expect(mockClient.updateDataSource).toHaveBeenCalledWith(5, expect.objectContaining({
           collectorAttribute: { groovyScript: 'y', name: 'script' },
         }));
-        expect(result.warning).toContain('1 datapoint');
+        expect(result.warning).toBeUndefined();
+      });
+
+      describe('recreated-datapoint warning', () => {
+        beforeEach(() => {
+          mockClient.getDataSource.mockResolvedValue({ dataPoints: [{ id: 1, name: 'a' }] });
+          mockClient.updateDataSource.mockReset();
+          mockClient.updateDataSource.mockResolvedValue({ id: 5 });
+        });
+
+        it('does not warn when patchDataPoints adds a new datapoint', async () => {
+          const result: any = await handlers.handleToolCall('update_datasource', {
+            dataSourceId: 5, patchDataPoints: true, dataPoints: [{ name: 'added', rawDataFieldName: 'output' }],
+          });
+          expect(result.warning).toBeUndefined();
+        });
+
+        it('does not warn when patchDataPoints changes a saved datapoint by name', async () => {
+          const result: any = await handlers.handleToolCall('update_datasource', {
+            dataSourceId: 5, patchDataPoints: true, dataPoints: [{ name: 'a', alertExpr: '> 1' }],
+          });
+          expect(result.warning).toBeUndefined();
+        });
+
+        it('does not warn about a datapoint sent with its id', async () => {
+          const result: any = await handlers.handleToolCall('update_datasource', {
+            dataSourceId: 5, dataPoints: [{ id: 1, alertExpr: '> 1' }, { name: 'added' }],
+          });
+          expect(result.warning).toBeUndefined();
+        });
+
+        it('warns when a datapoint sent without an id replaces a saved one of the same name', async () => {
+          const result: any = await handlers.handleToolCall('update_datasource', {
+            dataSourceId: 5, allowDatapointRemoval: true, dataPoints: [{ name: 'a' }, { name: 'added' }],
+          });
+          expect(result.warning).toContain('1 datapoint(s) were sent without an "id" and replaced a saved datapoint of the same name');
+        });
+
+        it('counts every datapoint without an id when the saved list cannot be read', async () => {
+          mockClient.getDataSource.mockRejectedValue(new Error('boom'));
+          const result: any = await handlers.handleToolCall('update_datasource', {
+            dataSourceId: 5, allowDatapointRemoval: true, dataPoints: [{ name: 'a' }, { name: 'added' }],
+          });
+          expect(result.warning).toContain('2 datapoint(s)');
+        });
       });
     });
 

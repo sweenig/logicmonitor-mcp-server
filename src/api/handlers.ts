@@ -898,8 +898,13 @@ export class LogicMonitorHandlers {
     return warnings;
   }
 
-  private async prepareDatapointUpdate(dataSourceId: number, updates: Record<string, any>, allowRemoval: boolean, patch = false): Promise<void> {
-    if (updates.dataPoints === undefined) return;
+  /**
+   * Returns how many datapoints sent without an id replace a saved datapoint of the same name (those are
+   * recreated and their graphs lose them; a datapoint that is genuinely new is not counted), or undefined
+   * when the saved list could not be read or no datapoint list was sent.
+   */
+  private async prepareDatapointUpdate(dataSourceId: number, updates: Record<string, any>, allowRemoval: boolean, patch = false): Promise<number | undefined> {
+    if (updates.dataPoints === undefined) return undefined;
     const dataPoints = parseJsonArray(updates.dataPoints);
     if (!Array.isArray(dataPoints)) {
       throw new InvalidArgumentError('dataPoints must be an array of datapoint definitions (send every datapoint of the DataSource, each with its "id")');
@@ -911,7 +916,7 @@ export class LogicMonitorHandlers {
       const current: any = await this.client.getDataSource(dataSourceId, { fields: 'dataPoints' });
       saved = current?.dataPoints ?? [];
     } catch (error) {
-      if (allowRemoval) return;
+      if (allowRemoval) return undefined;
       throw new MCPError(
         `Could not read the saved datapoints of DataSource ${dataSourceId} to check that this update keeps them: ${error instanceof Error ? error.message : String(error)}`,
         ErrorCodes.INVALID_PARAMETERS,
@@ -921,8 +926,9 @@ export class LogicMonitorHandlers {
     }
 
     if (patch) {
+      // a patch matches by id, then by name, so nothing sent in it replaces a saved datapoint by recreating it
       updates.dataPoints = fillDatapointsFromSaved(mergeDatapointPatch(dataPoints, saved), saved);
-      return;
+      return 0;
     }
 
     const dropped = findDroppedDatapoints(dataPoints, saved);
@@ -943,6 +949,8 @@ export class LogicMonitorHandlers {
     }
 
     updates.dataPoints = fillDatapointsFromSaved(dataPoints, saved);
+    const savedNames = new Set((saved as any[]).map(dp => dp?.name).filter(name => typeof name === 'string'));
+    return dataPoints.filter((dp: any) => dp && typeof dp === 'object' && dp.id === undefined && savedNames.has(dp.name)).length;
   }
 
   /**
@@ -1796,14 +1804,15 @@ export class LogicMonitorHandlers {
             );
           }
           if (updates.dataPoints !== undefined) updates.dataPoints = this.applyDatapointThresholds(updates.dataPoints);
-          await this.prepareDatapointUpdate(dataSourceId, updates, isTrue(allowDatapointRemoval), isTrue(patchDataPoints));
+          const recreated = await this.prepareDatapointUpdate(dataSourceId, updates, isTrue(allowDatapointRemoval), isTrue(patchDataPoints));
           const updated = await this.client.updateDataSource(dataSourceId, updates);
-          const withoutId = Array.isArray(updates.dataPoints)
+          // When the saved list was not read (recreated undefined), every datapoint sent without an id counts.
+          const withoutId = recreated ?? (Array.isArray(updates.dataPoints)
             ? updates.dataPoints.filter((dp: any) => dp && typeof dp === 'object' && dp.id === undefined).length
-            : 0;
+            : 0);
           const updateWarnings: string[] = [];
           if (withoutId > 0) {
-            updateWarnings.push(`${withoutId} datapoint(s) were sent without an "id" and were recreated; graphs that used them lost them. Re-save the lines of each graph (update_datasource_graph / update_datasource_overview_graph), and pass each datapoint's id on future updates.`);
+            updateWarnings.push(`${withoutId} datapoint(s) were sent without an "id" and replaced a saved datapoint of the same name (or could not be checked against the saved list), so they were recreated; graphs that used them lost them. Re-save the lines of each graph (update_datasource_graph / update_datasource_overview_graph), and pass each datapoint's id on future updates.`);
           }
           updateWarnings.push(...await this.alertIntervalWarnings(updates.dataPoints, updates.collectInterval, dataSourceId));
           const updateResult = updateWarnings.length > 0 && updated && typeof updated === 'object'
