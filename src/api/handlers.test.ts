@@ -5044,6 +5044,110 @@ describe('LogicMonitorHandlers', () => {
     });
   });
 
+  describe('test_topologysource', () => {
+    const good = JSON.stringify({ edges: [{ from: 'a', to: 'b', type: 'Flow' }, { from: 'b', to: 'c', type: 'Flow' }] });
+    const saved = { id: 7, name: 'T', collectionMethod: 'script', collectorAttribute: { scriptType: 'embed', groovyScript: 'println edges' } };
+
+    beforeEach(() => {
+      mockClient.getDevice.mockResolvedValue({ id: 9, preferredCollectorId: 3 } as any);
+      mockClient.getCollector.mockResolvedValue({ id: 3, description: 'c', isDown: false } as any);
+      mockClient.getTopologySource.mockResolvedValue(saved as any);
+      mockClient.executeDebugCommand.mockResolvedValue({ output: `returns 0\noutput:\n${good}\n` } as any);
+    });
+
+    it('runs the saved script on the preferred collector with hostId and returns the edges', async () => {
+      const result: any = await handlers.handleToolCall('test_topologysource', { topologySourceId: 7, deviceId: 9 });
+      expect(mockClient.getTopologySource).toHaveBeenCalledWith(7, expect.objectContaining({ fields: expect.stringContaining('collectorAttribute') }));
+      expect(mockClient.executeDebugCommand).toHaveBeenCalledWith('!groovy hostId=9 \nprintln edges', 3);
+      expect(result).toMatchObject({ topologySourceId: 7, topologySourceName: 'T', collectorId: 3, returned: true, edgeCount: 2, returnValue: 0 });
+      expect(result.edges).toHaveLength(2);
+      expect(result.warnings).toBeUndefined();
+      expect(result.eriCheck).toBeUndefined();
+    });
+
+    it('runs an inline script and caps the edges at maxEdges', async () => {
+      const result: any = await handlers.handleToolCall('test_topologysource', { script: 'println x', deviceId: 9, collectorId: 4, maxEdges: 1 });
+      expect(mockClient.getTopologySource).not.toHaveBeenCalled();
+      expect(mockClient.getDevice).toHaveBeenCalled();
+      expect(mockClient.executeDebugCommand).toHaveBeenCalledWith('!groovy hostId=9 \nprintln x', 4);
+      expect(result.edgeCount).toBe(2);
+      expect(result.edges).toHaveLength(1);
+      expect(result.edgesOmitted).toBe(1);
+    });
+
+    it('needs exactly one of topologySourceId and script', async () => {
+      await expect(handlers.handleToolCall('test_topologysource', { deviceId: 9 })).rejects.toThrow('exactly one of topologySourceId');
+      await expect(handlers.handleToolCall('test_topologysource', { topologySourceId: 7, script: 'x', deviceId: 9 })).rejects.toThrow('exactly one of topologySourceId');
+    });
+
+    it('refuses a property source and a PowerShell source, and a source with no script', async () => {
+      mockClient.getTopologySource.mockResolvedValue({ id: 7, collectionMethod: 'property', collectorAttribute: { properties: '[]' } } as any);
+      await expect(handlers.handleToolCall('test_topologysource', { topologySourceId: 7, deviceId: 9 })).rejects.toThrow('no script to run');
+      mockClient.getTopologySource.mockResolvedValue({ id: 7, collectionMethod: 'script', collectorAttribute: { scriptType: 'powerShell', groovyScript: 'x' } } as any);
+      await expect(handlers.handleToolCall('test_topologysource', { topologySourceId: 7, deviceId: 9 })).rejects.toThrow('PowerShell');
+      mockClient.getTopologySource.mockResolvedValue({ id: 7, collectionMethod: 'script', collectorAttribute: { scriptType: 'embed', groovyScript: '' } } as any);
+      await expect(handlers.handleToolCall('test_topologysource', { topologySourceId: 7, deviceId: 9 })).rejects.toThrow('no script');
+      expect(mockClient.executeDebugCommand).not.toHaveBeenCalled();
+    });
+
+    it('fails clearly when the collector is down or missing', async () => {
+      mockClient.getCollector.mockResolvedValue({ id: 3, isDown: true } as any);
+      await expect(handlers.handleToolCall('test_topologysource', { topologySourceId: 7, deviceId: 9 })).rejects.toThrow('Collector 3 is down');
+      mockClient.getDevice.mockResolvedValue({ id: 9 } as any);
+      await expect(handlers.handleToolCall('test_topologysource', { topologySourceId: 7, deviceId: 9 })).rejects.toThrow('no preferred collector');
+    });
+
+    it('warns when only vertices are printed', async () => {
+      mockClient.executeDebugCommand.mockResolvedValue({ output: 'returns 0\n{"vertices":[{"id":"x"}]}\n' } as any);
+      const result: any = await handlers.handleToolCall('test_topologysource', { topologySourceId: 7, deviceId: 9 });
+      expect(result.returned).toBe(false);
+      expect(result.edgeCount).toBe(0);
+      expect(result.warnings.join(' ')).toContain('no "edges" array');
+      expect(result.warnings.join(' ')).toContain('vertices');
+    });
+
+    it('warns about edges without from, to or type, and about output that is not JSON', async () => {
+      mockClient.executeDebugCommand.mockResolvedValue({ output: 'returns 0\n{"edges":[{"from":"a","to":"b"},{"from":"a","type":"t"}]}\n' } as any);
+      const bad: any = await handlers.handleToolCall('test_topologysource', { topologySourceId: 7, deviceId: 9 });
+      expect(bad.warnings[0]).toContain('2 edge(s) lack from, to or type');
+      expect(bad.warnings[0]).toContain('edge 0 lacks type');
+
+      mockClient.executeDebugCommand.mockResolvedValue({ output: 'returns 0\nhello\n' } as any);
+      const text: any = await handlers.handleToolCall('test_topologysource', { topologySourceId: 7, deviceId: 9 });
+      expect(text.returned).toBe(false);
+      expect(text.warnings.join(' ')).toContain('no JSON object');
+    });
+
+    it('says so when the script printed nothing', async () => {
+      mockClient.executeDebugCommand.mockResolvedValue({ output: 'returns 0\noutput:\n' } as any);
+      const result: any = await handlers.handleToolCall('test_topologysource', { topologySourceId: 7, deviceId: 9 });
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]).toContain('printed nothing');
+    });
+
+    it('returns pending with the session id when the script is still running', async () => {
+      mockClient.executeDebugCommand.mockResolvedValue({ sessionId: 's1' } as any);
+      const result: any = await handlers.handleToolCall('test_topologysource', { topologySourceId: 7, deviceId: 9, waitSeconds: 0 });
+      expect(result).toMatchObject({ pending: true, sessionId: 's1' });
+    });
+
+    it('with checkEris lists the edge ends no resource has registered, and says how far it looked', async () => {
+      mockClient.listResources.mockResolvedValue({
+        total: 3,
+        items: [
+          { id: 1, autoProperties: [{ name: 'predef.externalresourceid', value: 'a' }] },
+          { id: 2, autoProperties: [{ name: 'predef.externalResourceID', value: 'b' }] },
+          { id: 3, autoProperties: [{ name: 'other', value: 'c' }] },
+        ],
+      } as any);
+      const result: any = await handlers.handleToolCall('test_topologysource', { topologySourceId: 7, deviceId: 9, checkEris: 'true' });
+      expect(result.eriCheck.unregisteredEnds).toEqual(['c']);
+      expect(mockClient.listResources).toHaveBeenCalledWith(expect.objectContaining({ filter: 'autoProperties.name:predef.externalresourceid' }));
+      expect(result.eriCheck.lookedAt).toContain('the 3 resource(s) that have it');
+      expect(result.eriCheck.lookedAt).toContain('Active Discovery gave to instances');
+    });
+  });
+
   describe('TopologySources', () => {
     it('lists topologysources with the default fields', async () => {
       mockClient.listTopologySources.mockResolvedValue({ items: [{ id: 1, name: 't', groovyScript: 'x' }], total: 1 });

@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.25] - 2026-12-08
+- New tool `test_topologysource` runs a TopologySource's script (a saved source by `topologySourceId`, or an inline `script`) against a resource on its collector and checks the edges it printed, so a topology script is tested in seconds instead of after the hourly collection. It returns `returned`, `edgeCount`, `edges` (capped by `maxEdges`), `warnings` and the script's output; warnings cover no JSON or no `edges` array, an empty array, edges without `from`, `to` or `type`, and `vertices` printed with no ERI in the script. With `checkEris: true` it lists edge ends that no resource has registered as `predef.externalResourceID` and says how many resources it read (instance ERIs are not checked). A `property` source and a PowerShell source are refused with an explanation. Hidden on read-only servers.
+
 ## [v2.24] - 2026-12-08
 - The `get_dashboard`, `create_dashboard`, `update_dashboard` and `delete_dashboard` descriptions now point to `export_dashboard` and `import_dashboard` for backup and cloning; they used to tell callers to copy a dashboard by hand from `get_dashboard`'s `widgetsConfig`, which does not give an importable file, so the export and import tools were never found. A test fails if one of the four stops naming `export_dashboard`.
 

@@ -605,6 +605,15 @@ describe('getLogicMonitorTools', () => {
         names.forEach(n => expect(ro).not.toContain(n));
       });
 
+      it('should include test_topologysource, hidden from read-only servers, pointing to the knowledge resource', () => {
+        const tool = getLogicMonitorTools(false).find(t => t.name === 'test_topologysource');
+        expect(tool?.annotations?.readOnlyHint).toBe(false);
+        expect(tool?.inputSchema.required).toEqual(['deviceId']);
+        expect(Object.keys((tool?.inputSchema as any).properties)).toEqual(expect.arrayContaining(['topologySourceId', 'script', 'deviceId', 'collectorId', 'checkEris', 'maxEdges']));
+        expect(tool?.description).toContain('lm://knowledge/topology-sources');
+        expect(getLogicMonitorTools(true).map(t => t.name)).not.toContain('test_topologysource');
+      });
+
       it('should include configsource management tools with correct read-only classification', () => {
         const tools = getLogicMonitorTools(false);
         const names = ['get_configsource_scripts', 'update_configsource', 'delete_configsource'];

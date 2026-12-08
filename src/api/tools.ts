@@ -1394,6 +1394,35 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
     },
   },
   {
+    name: 'test_topologysource',
+    description: 'Run a TopologySource\'s script against a resource, the way the collector would, and check the edges it printed. Runs the script (a saved source\'s, or an inline "script") on a collector with the resource\'s properties bound (hostId, so hostProps works), parses the JSON it printed and checks it. Nothing is saved, and it does not force a real collection (no documented API does; the real run still waits for collectInterval). ' +
+      '\n\n**Why:** a topology script otherwise shows whether it works only after the hourly collection, and a map that stays empty gives no error. This answers in seconds. ' +
+      '\n\n**Pass exactly one of:** "topologySourceId" (a saved source: its script is read from collectorAttribute.groovyScript) or "script" (inline Groovy, to try a draft before "create\\_topologysource"). "deviceId" (resourceId is accepted as an alias) is the resource whose properties the script sees. ' +
+      '\n\n**Returns:** { returned, edgeCount, edges, edgesOmitted, warnings, output, returnValue, collectorId }. "returned" is true when the output holds JSON with an "edges" array. "edges" is capped at "maxEdges" (default 50). "warnings" lists: no JSON or no edges array, an empty edges array, edges missing from, to or type, and "vertices" printed with no ERI in the script (vertices with ids of your own map nothing). "output" is the script\'s printed text cut to 2,000 characters (outputCharsOmitted says how much). The collector returns no stderr, so a script that fails shows only as empty output and a warning says so. If the script is still running the result has pending: true and a sessionId for "get\\_debug\\_command\\_result". ' +
+      '\n\n**checkEris:** with true, compares every edge end with the predef.externalResourceID of the resources that have it (up to 1,000) and returns eriCheck { unregisteredEnds, lookedAt }; an edge draws only when both ends are registered ERIs. lookedAt says how many resources were read; ERIs that Active Discovery gave to instances are not checked, so an unregistered end may still be an instance\'s (in practice most ends of a script that maps a resource\'s instances are listed). ' +
+      '\n\n**Not supported:** a "property" TopologySource (no script to run) and a PowerShell one (the collector\'s !posh runs a script file, not script text) are refused with an explanation. ' +
+      '\n\n**⚠️ Safety warning:** runs the script on the collector with its privileges (same as "execute\\_groovy\\_script"). ' +
+      '\n\n**Related tools:** "get\\_topologysource", "create\\_topologysource", "update\\_topologysource", "get\\_topology". Writing one: MCP resource "lm://knowledge/topology-sources".',
+    annotations: {
+      title: 'Test a TopologySource script against a resource',
+      readOnlyHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        topologySourceId: { type: 'number', description: 'The ID of the saved TopologySource whose script to run (from "list_topologysources"). Mutually exclusive with script.' },
+        script: { type: 'string', description: 'Inline Groovy script text to run instead of a saved source. Mutually exclusive with topologySourceId.' },
+        deviceId: { type: 'number', description: 'The ID of the resource/device whose properties the script runs with (from "list_resources") (resourceId is accepted as an alias)' },
+        collectorId: { type: 'number', description: 'Collector to run on. Defaults to the resource\'s preferredCollectorId.' },
+        checkEris: { type: 'boolean', description: 'Also compare the edge ends with the ERIs registered on resources and list the ones nobody has registered (default false).' },
+        maxEdges: { type: 'number', description: 'How many edges to return (default 50). edgeCount always has the total.' },
+        waitSeconds: debugRunSchema.waitSeconds,
+      },
+      additionalProperties: false,
+      required: ['deviceId'],
+    },
+  },
+  {
     name: 'execute_powershell_script',
     description: 'Execute a PowerShell script on a LogicMonitor (LM) collector - a typed wrapper around "execute\\_debug\\_command"\'s "!posh" command that builds the cmdline string for you. Windows collectors only - fails with "!posh is not supported on linux" on Linux/Unix collectors. ' +
       '\n\n**⚠️ Safety warning:** Same as "execute\\_debug\\_command" - this runs arbitrary code on the collector host with the collector process\'s privileges. ' +
@@ -8960,7 +8989,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n\n**Returns:** The created TopologySource object, including its new "id". ' +
       '\n\n**When to use:** Ship a topology script without pasting it into the portal UI. ' +
       '\n\n**What the script must print:** edges only, each end an ERI. Do not invent vertices with made-up ids: nothing maps. Instances get their ERI from Active Discovery output (the discovery line ends ####predef.externalResourceID=...&predef.externalResourceType=...); a resource\'s own ERI needs a PropertySource (an addERI_* one) that prints predef.externalResourceID and predef.externalResourceType (and the raw ERI array LogicMonitor\'s own addERI_* sources emit). Model the script on a built-in source: read one with "get\\_topologysource" using fields "*". Read the MCP resource "lm://knowledge/topology-sources" first: it has the edge JSON shape, an addERI_* PropertySource example, the ERT values and the "property" method. ' +
-      '\n\n**Timing and testing:** collection runs on collectInterval (3600 seconds by default) and no documented API forces a run, so a change can take up to an hour to show on the map; lower collectInterval while developing. To test a script at once, run it with "execute\\_groovy\\_script" (scriptBody = the script, hostId = a resource it applies to, collectorId = that resource\'s collector): the resource\'s properties are bound as hostProps and the printed edges come back. "execute\\_debug\\_command" with "!tplist ts=<name>" and "!tpdetail <id>" shows what the real collections produced. ' +
+      '\n\n**Timing and testing:** collection runs on collectInterval (3600 seconds by default) and no documented API forces a run, so a change can take up to an hour to show on the map; lower collectInterval while developing. To test a script at once, use "test\\_topologysource" (it runs it and checks the edges), or run it with "execute\\_groovy\\_script" (scriptBody = the script, hostId = a resource it applies to, collectorId = that resource\'s collector): the resource\'s properties are bound as hostProps and the printed edges come back. "execute\\_debug\\_command" with "!tplist ts=<name>" and "!tpdetail <id>" shows what the real collections produced. ' +
       '\n\n**Collection methods:** "script" (default; a Groovy or PowerShell script) or "property" (no script: "properties" is a JSON array string mapping a resource property that lists related ERIs to an edge type). ' +
       '\n\n**Script storage:** the API nests the script in collectorAttribute (groovyScript for Groovy and PowerShell alike, scriptType "embed"/"powerShell"); pass flat "script", "scriptType", "properties" and "manualConnections" and the tool nests them. A "script" source with no script text, or a "property" source with no "properties", is refused. ' +
       '\n\n**Script check:** a script that never mentions "edges" (or registerEdge / generateTopology), or that prints "vertices" and never mentions an ERI, is still saved but the result carries "warnings" saying it will probably map nothing (comments are ignored; it is a warning, not a refusal, because a script may build its JSON dynamically). ' +
