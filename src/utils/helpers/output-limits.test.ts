@@ -47,6 +47,20 @@ describe('capRows', () => {
   });
 });
 
+describe('capRows with several lists', () => {
+  it('cuts every long list, including lists inside a list, and reports each once', () => {
+    const data = { ts: [1, 2, 3, 4, 5], lines: [{ data: [1, 2, 3, 4, 5, 6] }, { data: [1, 2, 3, 4] }], short: [1, 2] };
+    const capped = capRows(data, 2);
+    expect(capped.value).toEqual({ ts: [1, 2], lines: [{ data: [1, 2] }, { data: [1, 2] }], short: [1, 2] });
+    expect(capped.truncated).toEqual({ path: 'lines[].data', total: 6, returned: 2 });
+    expect(capped.allTruncated).toEqual([
+      { path: 'lines[].data', total: 6, returned: 2 },
+      { path: 'ts', total: 5, returned: 2 },
+    ]);
+    expect(data.lines[0].data).toHaveLength(6);
+  });
+});
+
 describe('capRowsToSize', () => {
   const rows = Array.from({ length: 200 }, (_, i) => ({ i, pad: 'x'.repeat(100) }));
   it('leaves small data untouched', () => {

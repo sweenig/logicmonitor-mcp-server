@@ -3914,6 +3914,46 @@ describe('LogicMonitorHandlers', () => {
         expect(all.truncated).toBeUndefined();
       });
 
+      it('cuts every long list of a graph widget (timestamps and each line) and names them all', async () => {
+        const n = 722;
+        mockClient.getWidgetData.mockResolvedValue({
+          type: 'cgraph',
+          timestamps: Array.from({ length: n }, (_, i) => i),
+          lines: [
+            { legend: 'a', data: Array.from({ length: n }, () => 'No Data') },
+            { legend: 'b', data: Array.from({ length: n }, (_, i) => i) },
+          ],
+        } as any);
+
+        const result: any = await handlers.handleToolCall('get_widget_data', { widgetId: 46764, maxRows: 3 });
+        expect(result.timestamps).toHaveLength(3);
+        expect(result.lines[0].data).toHaveLength(3);
+        expect(result.lines[1].data).toHaveLength(3);
+        expect(result.lines[0].legend).toBe('a');
+        expect(result.truncated).toBe(true);
+        expect(result.truncationNote).toContain('"timestamps" (722)');
+        expect(result.truncationNote).toContain('"lines[].data" (722)');
+
+        const byDefault: any = await handlers.handleToolCall('get_widget_data', { widgetId: 46764 });
+        expect(JSON.stringify(byDefault, null, 2).length).toBeLessThan(41000);
+      });
+
+      it('cuts both history lists of a gauge widget', async () => {
+        mockClient.getWidgetData.mockResolvedValue({
+          type: 'gauge',
+          value: 58.57,
+          historyTimestamps: Array.from({ length: 980 }, (_, i) => 1700000000000 + i),
+          historyValues: Array.from({ length: 984 }, (_, i) => i),
+        } as any);
+
+        const result: any = await handlers.handleToolCall('get_widget_data', { widgetId: 46767, maxRows: 3 });
+        expect(result.value).toBe(58.57);
+        expect(result.historyTimestamps).toHaveLength(3);
+        expect(result.historyValues).toHaveLength(3);
+        expect(result.truncationNote).toContain('"historyTimestamps" (980)');
+        expect(result.truncationNote).toContain('"historyValues" (984)');
+      });
+
       it('says when an alert widget hit the 25-row limit (negative total) and points to list_alerts', async () => {
         const items = Array.from({ length: 25 }, (_, i) => ({ id: `DS${i}` }));
         mockClient.getWidgetData.mockResolvedValue({ type: 'alert', title: 'Down Collectors', total: -26, items } as any);

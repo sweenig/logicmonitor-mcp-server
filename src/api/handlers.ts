@@ -2178,7 +2178,9 @@ export class LogicMonitorHandlers {
           return {
             ...(Array.isArray(capped.value) ? { data: capped.value } : capped.value),
             truncated: true,
-            truncationNote: `Only the first ${capped.truncated.returned} of ${capped.truncated.total} entries of "${capped.truncated.path}" are shown. Raise maxRows (a large value returns everything) to see more.`,
+            truncationNote: (capped.allTruncated?.length ?? 0) > 1
+              ? `Lists cut to their first ${capped.truncated.returned} entries: ${capped.allTruncated!.map(c => `"${c.path}" (${c.total})`).join(', ')}. Raise maxRows (a large value returns everything) to see more.`
+              : `Only the first ${capped.truncated.returned} of ${capped.truncated.total} entries of "${capped.truncated.path}" are shown. Raise maxRows (a large value returns everything) to see more.`,
             ...(lmCapNote ? { moreRowsExist: true, rowCapNote: lmCapNote } : {}),
           };
         }
