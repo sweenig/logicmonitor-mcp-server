@@ -325,6 +325,15 @@ describe('getLogicMonitorTools', () => {
         expect(readOnlyTools.map(t => t.name)).toContain('schedule_resource_discovery');
       });
 
+      it('should expose schedule_group_discovery as a read-only tool requiring groupId', () => {
+        const tool = getLogicMonitorTools(false).find(t => t.name === 'schedule_group_discovery');
+
+        expect(tool?.annotations?.readOnlyHint).toBe(true);
+        expect(tool?.inputSchema.required).toEqual(['groupId']);
+        expect(Object.keys(tool?.inputSchema.properties ?? {})).toEqual(['groupId', 'includeSubgroups', 'dryRun', 'maxDevices', 'startAfterId']);
+        expect(getLogicMonitorTools(true).map(t => t.name)).toContain('schedule_group_discovery');
+      });
+
       it('should include typed script execution tools as read-write', () => {
         const tools = getLogicMonitorTools(false);
         const toolNames = tools.map(t => t.name);

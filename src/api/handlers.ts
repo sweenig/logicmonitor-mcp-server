@@ -22,6 +22,7 @@ import { autoFormatFilter, escapeFilterValue, SEARCH_FIELDS } from '../utils/hel
 import { extractDataSourceScripts, extractConfigSourceScripts } from '../utils/helpers/logicmodule-scripts.js';
 import { toEpochSeconds, toEpochMillis } from '../utils/helpers/epoch.js';
 import { curateDataSource, compactDataPoint } from '../utils/helpers/datasource-view.js';
+import { scheduleGroupDiscovery, DEFAULT_MAX_DEVICES, HARD_MAX_DEVICES } from '../utils/helpers/group-discovery.js';
 import { parseContentEdits, applyContentEdits } from '../utils/helpers/content-edits.js';
 import { parseScriptEdits, applyScriptEdits, editedFields, COLLECTION_SCRIPT_FIELD, DISCOVERY_SCRIPT_FIELD } from '../utils/helpers/script-edits.js';
 import { buildTopologySourceBody, topologyScriptWarnings, touchesCollectorAttribute } from '../utils/helpers/topologysource-payload.js';
@@ -2925,6 +2926,24 @@ export class LogicMonitorHandlers {
             deleted: true,
             ...(inherited ? { note: `An inherited ${args.propertyName}${inherited.inheritedFrom ? ` (from ${inherited.inheritedFrom})` : ''} still applies to this resource.` } : {}),
           }, args.deviceId, targetName);
+        }
+
+        case 'schedule_group_discovery': {
+          const groupId = Number(args.groupId);
+          if (!Number.isFinite(groupId) || groupId <= 0) throw new InvalidArgumentError('groupId is required: the resource group id (from list_resource_groups).');
+          const maxRaw = args.maxDevices === undefined ? DEFAULT_MAX_DEVICES : Number(args.maxDevices);
+          if (!Number.isInteger(maxRaw) || maxRaw < 1 || maxRaw > HARD_MAX_DEVICES) {
+            throw new InvalidArgumentError(`maxDevices must be a whole number from 1 to ${HARD_MAX_DEVICES}.`);
+          }
+          const startAfter = args.startAfterId === undefined ? undefined : Number(args.startAfterId);
+          if (startAfter !== undefined && !Number.isFinite(startAfter)) throw new InvalidArgumentError('startAfterId must be a device id.');
+          return await scheduleGroupDiscovery(this.client, {
+            groupId,
+            includeSubgroups: isTrue(args.includeSubgroups),
+            dryRun: isTrue(args.dryRun),
+            maxDevices: maxRaw,
+            startAfterId: startAfter,
+          });
         }
 
         case 'schedule_resource_discovery':

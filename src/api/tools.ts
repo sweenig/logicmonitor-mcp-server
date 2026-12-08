@@ -4958,6 +4958,46 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
     },
   },
   {
+    name: 'schedule_group_discovery',
+    description: 'Ask LogicMonitor (LM) to run Active Discovery now on every resource/device in a resource group, optionally including its subgroups, in one call. ' +
+      '\n\n**What this does:** Lists the group\'s devices (paged, de-duplicated, and with includeSubgroups walks the subgroups), then does what "schedule\\_resource\\_discovery" does for each one. Use it to roll out a new or changed DataSource, or a changed property an Active Discovery script reads, without one call per device. LogicMonitor\'s UI has no group-level "run discovery" action. ' +
+      '\n\n**Read-only classification:** like "schedule\\_resource\\_discovery" it only requests discovery runs and changes no configuration, so it is available in read-only mode. A run can add or remove instances per each DataSource\'s Active Discovery settings. ' +
+      '\n\n**Big groups:** devices are scheduled a few at a time (5), a failure on one does not stop the rest, and the call stops after about 45 seconds so it does not outlive the client\'s timeout. If that happens the result has complete:false and nextStartAfterId: call again with startAfterId set to it to do the rest. A group with more than maxDevices devices (default 500, at most 2000) is refused before anything is scheduled, with the count, so a wrong group (a root folder) cannot flood the collectors. Use dryRun:true first to see the count and ids. ' +
+      '\n\n**Returns:** { groupId, groupName, totalDevices, groupsWalked, scheduled, failed, notAttempted, complete, scheduledDeviceIds, failures: [{reason, count, deviceIds}] } (dryRun: { wouldSchedule, deviceIds }). Failures are grouped by reason, not listed per device. Discovery runs asynchronously on the collectors; nothing reports when it finishes (see MCP resource "lm://knowledge/active-discovery-status", and check a device with "list\\_resource\\_instances"). ' +
+      '\n\n**Related tools:** "schedule\\_resource\\_discovery" (one device), "list\\_resource\\_groups" (find groupId), "list\\_resource\\_instances" (check the result).',
+    annotations: {
+      title: 'Schedule Active Discovery for a resource group',
+      readOnlyHint: true,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        groupId: {
+          type: 'number',
+          description: 'The resource group id (from "list_resource_groups")',
+        },
+        includeSubgroups: {
+          type: 'boolean',
+          description: 'Also schedule the devices of every subgroup, recursively (default false: only devices directly in the group)',
+        },
+        dryRun: {
+          type: 'boolean',
+          description: 'Only list the devices that would be scheduled (count and ids); schedule nothing (default false)',
+        },
+        maxDevices: {
+          type: 'number',
+          description: 'Refuse, scheduling nothing, when the group holds more devices than this (default 500, at most 2000)',
+        },
+        startAfterId: {
+          type: 'number',
+          description: 'Resume a run that stopped at the time budget: only devices with an id above this (use nextStartAfterId from the previous result)',
+        },
+      },
+      additionalProperties: false,
+      required: ['groupId'],
+    },
+  },
+  {
     name: 'schedule_resource_discovery',
     description: 'Ask LogicMonitor (LM) to run Active Discovery now on a resource/device. ' +
       '\n\n**What this does:** Schedules an immediate Active Discovery run for every DataSource on the resource/device that has Active Discovery enabled, so new or changed instances are picked up without waiting for the next scheduled run or clicking "Run Active Discovery" in the UI. ' +
