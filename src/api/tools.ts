@@ -2720,7 +2720,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
     description: 'Create a new widget on a dashboard in LogicMonitor (LM) monitoring. ' +
       '\n\n**Required parameters:** ' +
       '\n- dashboardId: The dashboard this widget belongs to (from "list\\_dashboards")' +
-      '\n- name: Widget name' +
+      '\n- name: Widget name; it may not contain a comma, semicolon, asterisk, question mark or backtick (LogicMonitor refuses them, so the call is refused up front)' +
       '\n- type: One of alert, batchjob, flash, gmap, ngraph, ograph, cgraph, sgraph, netflowgraph, ' +
       'groupNetflowGraph, netflow, groupNetflow, html, bigNumber, gauge, pieChart, table, dynamicTable, ' +
       'deviceSLA, text, statsd, deviceStatus, serviceAlert, noc, websiteOverview, websiteOverallStatus, ' +
@@ -2751,7 +2751,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
         },
         name: {
           type: 'string',
-          description: 'Name of the widget',
+          description: 'Name of the widget. It may not contain a comma, semicolon, asterisk, question mark or backtick (LogicMonitor refuses them; the call is refused up front).',
         },
         type: {
           type: 'string',
@@ -2841,7 +2841,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
         },
         name: {
           type: 'string',
-          description: 'New name for the widget',
+          description: 'New name for the widget. It may not contain a comma, semicolon, asterisk, question mark or backtick (LogicMonitor refuses them; the call is refused up front).',
         },
         description: {
           type: 'string',

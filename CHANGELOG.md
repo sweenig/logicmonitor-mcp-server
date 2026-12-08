@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.18] - 2026-12-08
+- `create_widget` and `update_widget` refuse a widget name that contains a comma, semicolon, asterisk, question mark or backtick before calling LogicMonitor, with a message that names the characters (LogicMonitor answers only `name \, is not allowed in widget name`). These five were found by trying others on a portal: quotes, backslash, `<`, `>`, `&`, `%`, `#`, `/`, `|`, `'`, `=`, `:`, `!`, `@`, `$`, brackets, `~`, `^` and `+` are accepted. The `name` descriptions state the rule.
+
 ## [v2.17] - 2026-12-08
 - `update_datasource` no longer warns that datapoints were "recreated" when it adds a genuinely new datapoint (with `patchDataPoints` or in a full list). The warning now appears only when a datapoint sent without an `id` replaces a saved datapoint of the same name (needs `allowDatapointRemoval`), or when the saved list could not be read to check.
 

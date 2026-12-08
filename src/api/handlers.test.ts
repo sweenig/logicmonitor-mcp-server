@@ -3375,6 +3375,50 @@ describe('LogicMonitorHandlers', () => {
   });
 
   describe('Widgets', () => {
+    describe('widget name check', () => {
+      it.each([',', ';', '*', '?', '`'])('create_widget refuses a name containing %s before calling LogicMonitor', async (character) => {
+        mockClient.createWidget.mockReset();
+        await expect(handlers.handleToolCall('create_widget', {
+          dashboardId: 1, type: 'text', name: `Alerting${character} per portal`,
+        })).rejects.toThrow(/does not allow in a widget name/);
+        expect(mockClient.createWidget).not.toHaveBeenCalled();
+      });
+
+      it('create_widget names every refused character found, and checks a name sent in config too', async () => {
+        mockClient.createWidget.mockReset();
+        await expect(handlers.handleToolCall('create_widget', {
+          dashboardId: 1, type: 'text', name: 'a,b;c',
+        })).rejects.toThrow(/contains ",", ";"/);
+        await expect(handlers.handleToolCall('create_widget', {
+          dashboardId: 1, type: 'text', name: 'ok', config: { name: 'bad?' },
+        })).rejects.toThrow(/bad\?/);
+        expect(mockClient.createWidget).not.toHaveBeenCalled();
+      });
+
+      it('create_widget accepts other punctuation', async () => {
+        mockClient.createWidget.mockReset();
+        mockClient.createWidget.mockResolvedValue({ id: 1 } as any);
+        await handlers.handleToolCall('create_widget', { dashboardId: 1, type: 'text', name: `A's "b" (c) & d: e/f #1 - 50%` });
+        expect(mockClient.createWidget).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([',', ';', '*', '?', '`'])('update_widget refuses a rename containing %s without calling LogicMonitor', async (character) => {
+        mockClient.updateWidget.mockReset();
+        await expect(handlers.handleToolCall('update_widget', {
+          widgetId: 5, name: `New${character}name`,
+        })).rejects.toThrow(/does not allow in a widget name/);
+        expect(mockClient.updateWidget).not.toHaveBeenCalled();
+      });
+
+      it('update_widget accepts a clean rename and an update with no name', async () => {
+        mockClient.updateWidget.mockReset();
+        mockClient.updateWidget.mockResolvedValue({ id: 5 } as any);
+        await handlers.handleToolCall('update_widget', { widgetId: 5, name: 'Clean name' });
+        await handlers.handleToolCall('update_widget', { widgetId: 5, description: 'd' });
+        expect(mockClient.updateWidget).toHaveBeenCalledTimes(2);
+      });
+    });
+
     describe('list_widgets', () => {
       it('should list widgets', async () => {
         const mockResponse = {
