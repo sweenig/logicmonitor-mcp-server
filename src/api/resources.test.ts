@@ -170,6 +170,16 @@ describe('dashboards-and-widgets knowledge resource', () => {
   });
 });
 
+describe('gauge dataSeries knowledge', () => {
+  it('states the valid dataSeries values, the Name is null symptom and a complete working gauge', async () => {
+    const content = await readLMResource('lm://knowledge/dashboards-and-widgets');
+    const text = typeof content === 'string' ? content : JSON.stringify(content);
+    for (const term of ['`average`, `max` or `min`', 'Name is null', 'A complete working gauge', 'planDeliveredPercent']) {
+      expect(text).toContain(term);
+    }
+  });
+});
+
 describe('saved map widget knowledge', () => {
   it('names savedMapId, the read-back fields and the missing map tools', async () => {
     const content = await readLMResource('lm://knowledge/dashboards-and-widgets');

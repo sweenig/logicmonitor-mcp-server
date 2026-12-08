@@ -8,7 +8,7 @@ import { LogicMonitorClient } from './client.js';
 import { batchProcessor, smartBatchProcessor as _smartBatchProcessor } from '../utils/helpers/batch-processor.js';
 import { isTrue, parseJsonArray, parseJsonObject } from '../utils/helpers/coerce.js';
 import { chooseCollectorVersion, chooseInstallerPlatform, buildInstallerUrl, buildInstallerCommand, versionLabel } from '../utils/helpers/collector-installer.js';
-import { applyColumnChanges, applyTableColumnChanges, ColumnChange, defaultAlertColumns, gaugeThresholdsError, TableColumnChange } from '../utils/helpers/widget-columns.js';
+import { applyColumnChanges, applyTableColumnChanges, ColumnChange, defaultAlertColumns, gaugeDataSeriesError, gaugeThresholdsError, TableColumnChange } from '../utils/helpers/widget-columns.js';
 import { isAcceptedTopX, topXErrorMessage } from '../utils/helpers/widget-top-x.js';
 import { savedMapIdError } from '../utils/helpers/widget-saved-map.js';
 import { widgetNameError } from '../utils/helpers/widget-name.js';
@@ -2043,6 +2043,10 @@ export class LogicMonitorHandlers {
             const problem = gaugeThresholdsError(parseJsonArray(widget.colorThresholds));
             if (problem) throw new InvalidArgumentError(problem);
           }
+          if (widget.type === 'gauge') {
+            const problem = gaugeDataSeriesError(widget.dataPoint);
+            if (problem) throw new InvalidArgumentError(problem);
+          }
           return await this.client.createWidget(widget);
         }
 
@@ -2096,6 +2100,14 @@ export class LogicMonitorHandlers {
             const type = widget.type ?? ((await this.client.getWidget(widgetId, { fields: 'type' })) as any)?.type;
             if (type === 'gauge') {
               const problem = gaugeThresholdsError(parseJsonArray(widget.colorThresholds));
+              if (problem) throw new InvalidArgumentError(problem);
+            }
+          }
+          if (widget.dataPoint !== undefined) {
+            // an update usually omits the type, so look it up
+            const type = widget.type ?? ((await this.client.getWidget(widgetId, { fields: 'type' })) as any)?.type;
+            if (type === 'gauge') {
+              const problem = gaugeDataSeriesError(widget.dataPoint);
               if (problem) throw new InvalidArgumentError(problem);
             }
           }

@@ -298,3 +298,24 @@ export function gaugeThresholdsError(colorThresholds: unknown): string | undefin
     + 'LogicMonitor gives a level that is left out the default "> 0", which colours the gauge wrongly. '
     + 'For a "full is good" gauge send [{"relation":"<=","threshold":80,"level":2},{"relation":"<=","threshold":50,"level":3},{"relation":"<=","threshold":40,"level":4}].';
 }
+
+/** The dataSeries values a gauge's dataPoint may carry; anything else renders as "Name is null" in the dashboard UI. */
+export const GAUGE_DATA_SERIES = ['average', 'max', 'min'];
+
+/**
+ * A gauge whose dataPoint.dataSeries is not average, max or min is accepted by the API and returns data from
+ * get_widget_data, but the dashboard UI shows "Name is null" instead of the gauge (checked on haservicestest:
+ * "avg", "last", "sum", "first" and "count" all broke it). Returns an error message for such a value, or
+ * undefined when dataSeries is absent or valid. The dataPoint may arrive as an object or as a JSON string.
+ */
+export function gaugeDataSeriesError(dataPoint: unknown): string | undefined {
+  let point: any = dataPoint;
+  if (typeof point === 'string') {
+    try { point = JSON.parse(point); } catch { return undefined; }
+  }
+  const series = point && typeof point === 'object' ? point.dataSeries : undefined;
+  if (series === undefined || GAUGE_DATA_SERIES.includes(series)) return undefined;
+  return `A gauge's dataPoint.dataSeries must be one of ${GAUGE_DATA_SERIES.join(', ')} (got ${JSON.stringify(series)}). `
+    + 'LogicMonitor accepts any other value and even returns data for it, but the dashboard then shows "Name is null" instead of the gauge '
+    + '(seen with avg, last, sum, first and count). Use "average" for the average, or "max" / "min".';
+}

@@ -65,6 +65,17 @@ One row per instance of a DataSource, one column per datapoint. Shape that works
 
 One number for the whole dashboard, for example "% of portals violating a check". Shape that works (copy an existing gauge with `get_widget` to see more): `legend`, `minValue:0`, `maxValue:100`, `dataPoint:{deviceGroupFullPath:"*", deviceDisplayName:"*", dataSourceFullName:"<display name> (<internal name>)", dataSourceId, instanceName:"*", dataPointName, dataPointId, aggregateFunction:"AVERAGE", dataSeries:"average", rpn:"<datapoint> * 100"}`, `colorThresholds` with all three levels (see below), `displayType:0`, `showPeak:false`.
 
+- **`dataSeries` must be `average`, `max` or `min`.** Checked on haservicestest on 2026-12-08: a gauge saved with `dataSeries:"avg"` (and with `last`, `sum`, `first` or `count`) is accepted by the API and `get_widget_data` returns its value, but the dashboard shows the error **"Name is null"** instead of the gauge, and only a person looking at the dashboard sees it. `create_widget` and `update_widget` therefore refuse any other value. `timescale` may be `day` or `1day`, `displaySettings` may be `{}`, and `rpn` may be the datapoint name or an expression; none of those caused the error.
+- **A complete working gauge** (use with `create_widget`, `type:"gauge"`, `interval:3`, `timescale:"1day"`):
+
+```json
+{"legend":"Plan delivered","minValue":0,"maxValue":100,"showPeak":false,"displayType":1,"displayUnit":"%",
+ "displaySettings":{"showFilter":false,"overrideFilter":false},
+ "dataPoint":{"deviceGroupFullPath":"*","deviceDisplayName":"Santa's Sleigh","dataSourceFullName":"Santa Tracker (Santa_Tracker)","dataSourceId":116799576,
+   "instanceName":"Santa_Tracker-Santa Claus","dataPointName":"planDeliveredPercent","dataPointId":52904,"aggregateFunction":"SUM","dataSeries":"max","rpn":""},
+ "colorThresholds":[{"relation":"<=","threshold":80,"level":2},{"relation":"<=","threshold":50,"level":3},{"relation":"<=","threshold":40,"level":4}]}
+```
+
 - **A percentage of a 0/1 datapoint** is the average across the matching resources times 100: `aggregateFunction:"AVERAGE"` with `rpn:"<datapoint> * 100"` (one of 26 portals failing reads 3.8). The `rpn` names the datapoint it works on, as in the table.
 - **The denominator is the instances that report.** An instance with No Data for that datapoint is left out of the average, so a check that is only reported while an account exists can be a percentage of fewer portals than a check that is always reported. Keep that in mind when gauges for different datapoints sit side by side.
 - **Colour direction.** `colorThresholds` use `relation` and `level` (2 yellow, 3 orange, 4 red). For "higher is worse" use `>`; for "lower is worse", as an up percentage is, use `<=` with the lowest threshold at the worst level.
