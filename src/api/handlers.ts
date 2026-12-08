@@ -11,6 +11,7 @@ import { chooseCollectorVersion, chooseInstallerPlatform, buildInstallerUrl, bui
 import { applyColumnChanges, applyTableColumnChanges, ColumnChange, defaultAlertColumns, gaugeThresholdsError, TableColumnChange } from '../utils/helpers/widget-columns.js';
 import { isAcceptedTopX, topXErrorMessage } from '../utils/helpers/widget-top-x.js';
 import { savedMapIdError } from '../utils/helpers/widget-saved-map.js';
+import { widgetNameError } from '../utils/helpers/widget-name.js';
 import { findWidgetReferences, WIDGET_REFERENCE_FIELDS } from '../utils/helpers/widget-references.js';
 import { buildNetscanCreate, buildNetscanUpdate, updateNeedsMethod } from '../utils/helpers/netscan-payload.js';
 import { buildWebsiteCreate, buildWebsiteUpdate } from '../utils/helpers/website-payload.js';
@@ -2017,6 +2018,8 @@ export class LogicMonitorHandlers {
           const { config, columns, ...widgetFields } = args;
           const widget: any = { ...widgetFields };
           if (config) Object.assign(widget, config);
+          const nameProblem = widgetNameError(widget.name);
+          if (nameProblem) throw new InvalidArgumentError(nameProblem);
           if (widget.type === 'alert' && !Array.isArray(widget.displaySettings?.columns)) {
             // LogicMonitor creates an alert list with no columns unless it is sent some: start from the UI's standard set
             const changes = columns === undefined ? [] : parseJsonArray(columns);
@@ -2041,6 +2044,8 @@ export class LogicMonitorHandlers {
           const { widgetId, config, columns, tableColumns, ...widgetFields } = args;
           const widget: any = { ...widgetFields };
           if (config) Object.assign(widget, config);
+          const nameProblem = widgetNameError(widget.name);
+          if (nameProblem) throw new InvalidArgumentError(nameProblem);
           if (tableColumns !== undefined) {
             const changes = parseJsonArray(tableColumns);
             if (!Array.isArray(changes)) throw new InvalidArgumentError('tableColumns must be a list of column changes.');
