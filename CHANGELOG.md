@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.21] - 2026-12-08
+- The `lm://knowledge/text-widget-javascript` resource now states what was measured on a portal instead of "not tested": the widget runs in a same-origin iframe and nothing is stripped (scripts, `<iframe>`, `onerror` and `onclick` handlers, `<style>`, `<link>` all work; only text colour from a stylesheet loses to the portal theme, inline `style` wins); a body is stored up to LogicMonitor's 409,600-byte request limit (400,000 characters worked); a viewer without access gets HTTP 200 with an empty list, not a 403; session calls are rate limited (headers say 200 per 60 seconds) and the refusal is HTTP 400 with `errorCode` 429 in the body; and a shared widget link or an iframe embed has no session, so the CSRF call succeeds but every REST call is a 401 (an HTML error page when embedded cross-origin).
+
 ## [v2.20] - 2026-12-08
 - New tool `schedule_group_discovery` runs Active Discovery on every device in a resource group (`groupId`), optionally including subgroups (`includeSubgroups`), in one call; LogicMonitor's UI has no such action. Devices are scheduled five at a time, a failure on one does not stop the rest, and failures are returned grouped by reason. A group over `maxDevices` (default 500, at most 2000) is refused with its device count before anything is scheduled, `dryRun` lists the devices without scheduling, and a run stops after about 45 seconds with `complete:false` and `nextStartAfterId` so the call does not time out (resume with `startAfterId`). Like `schedule_resource_discovery` it is marked read-only and is available on read-only portals.
 
