@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.20] - 2026-12-08
+- New tool `schedule_group_discovery` runs Active Discovery on every device in a resource group (`groupId`), optionally including subgroups (`includeSubgroups`), in one call; LogicMonitor's UI has no such action. Devices are scheduled five at a time, a failure on one does not stop the rest, and failures are returned grouped by reason. A group over `maxDevices` (default 500, at most 2000) is refused with its device count before anything is scheduled, `dryRun` lists the devices without scheduling, and a run stops after about 45 seconds with `complete:false` and `nextStartAfterId` so the call does not time out (resume with `startAfterId`). Like `schedule_resource_discovery` it is marked read-only and is available on read-only portals.
+
 ## [v2.19] - 2026-12-08
 - `update_widget` accepts `contentEdits` for a text widget: a list of `{find, replace, replaceAll?}` edits applied to the saved `content`, so a one-character fix (such as `&` to `&amp;`) no longer means resending the whole body. A `find` that matches zero times, or more than once without `replaceAll`, refuses the whole call and changes nothing, with the match count in the message; other widget types and a call that also sends `config.content` are refused. The result reports `contentEdits.replacements` and not the content (`returnFull: true` for it). The tool description, schema and the `lm://knowledge/text-widget-javascript` resource describe it.
 

@@ -130,6 +130,8 @@ describe('LogicMonitorHandlers', () => {
       updateDeviceProperty: jest.fn(),
       deleteDeviceProperty: jest.fn(),
       scheduleDeviceDiscovery: jest.fn(),
+      listDeviceGroupDevices: jest.fn(),
+      listDeviceGroupSubgroups: jest.fn(),
       listAuditLogs: jest.fn(),
       getAuditLog: jest.fn(),
       listIntegrationLogs: jest.fn(),
@@ -5366,6 +5368,24 @@ describe('LogicMonitorHandlers', () => {
       });
 
       expect(mockClient.deleteDeviceGroupProperty).toHaveBeenCalledWith(2, 'test.prop');
+    });
+
+    it('schedule_group_discovery coerces string booleans, walks subgroups and schedules each device once', async () => {
+      mockClient.getDeviceGroup.mockResolvedValue({ id: 10, name: 'Prod' } as any);
+      mockClient.listDeviceGroupDevices.mockImplementation(async (id: number) => ({ items: id === 10 ? [{ id: 1 }, { id: 2 }] : [{ id: 2 }, { id: 3 }] }) as any);
+      mockClient.listDeviceGroupSubgroups.mockImplementation(async (id: number) => ({ items: id === 10 ? [{ id: 11 }] : [] }) as any);
+      mockClient.scheduleDeviceDiscovery.mockReset();
+      mockClient.scheduleDeviceDiscovery.mockResolvedValue({} as any);
+
+      const result: any = await handlers.handleToolCall('schedule_group_discovery', { groupId: 10, includeSubgroups: 'true' });
+
+      expect(result).toMatchObject({ scheduled: 3, failed: 0, complete: true, totalDevices: 3, groupsWalked: 2, scheduledDeviceIds: [1, 2, 3] });
+      expect(mockClient.scheduleDeviceDiscovery).toHaveBeenCalledTimes(3);
+    });
+
+    it('schedule_group_discovery refuses a bad groupId or maxDevices', async () => {
+      await expect(handlers.handleToolCall('schedule_group_discovery', {})).rejects.toThrow(/groupId/);
+      await expect(handlers.handleToolCall('schedule_group_discovery', { groupId: 1, maxDevices: 5000 })).rejects.toThrow(/maxDevices/);
     });
 
     it('should schedule device discovery', async () => {

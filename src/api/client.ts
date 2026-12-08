@@ -435,6 +435,24 @@ export class LogicMonitorClient {
     return this.request<LMListResponse<any>>('GET', '/device/groups', undefined, cleanedParams);
   }
 
+  async listDeviceGroupDevices(groupId: number, params?: { size?: number; offset?: number; fields?: string; autoPaginate?: boolean }) {
+    const { autoPaginate = false, ...otherParams } = params || {};
+    const cleanedParams = this.cleanParams(otherParams);
+    if (autoPaginate) {
+      return this.paginateAll<any>(`/device/groups/${groupId}/devices`, cleanedParams);
+    }
+    return this.request<LMListResponse<any>>('GET', `/device/groups/${groupId}/devices`, undefined, cleanedParams);
+  }
+
+  async listDeviceGroupSubgroups(groupId: number, params?: { size?: number; offset?: number; fields?: string; autoPaginate?: boolean }) {
+    const { autoPaginate = false, ...otherParams } = params || {};
+    const cleanedParams = this.cleanParams(otherParams);
+    if (autoPaginate) {
+      return this.paginateAll<any>(`/device/groups/${groupId}/groups`, cleanedParams);
+    }
+    return this.request<LMListResponse<any>>('GET', `/device/groups/${groupId}/groups`, undefined, cleanedParams);
+  }
+
   async getDeviceGroup(groupId: number, params?: { fields?: string }) {
     return this.request<LMResponse<any>>('GET', `/device/groups/${groupId}`, undefined, params);
   }

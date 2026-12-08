@@ -729,6 +729,7 @@ The server provides 158 tools for comprehensive LogicMonitor operations. Tools a
 - `update_resource_property` - Set device property value (creates it if missing)
 - `delete_resource_property` - Delete a device custom property
 - `schedule_resource_discovery` - Trigger Active Discovery on a device (read-only; asynchronous)
+- `schedule_group_discovery` - Trigger Active Discovery on every device in a group, optionally with its subgroups (read-only; capped, resumable)
 - `update_resource_group_property` - Set device group property value (creates it if missing)
 - `delete_resource_group_property` - Delete a device group custom property
 
