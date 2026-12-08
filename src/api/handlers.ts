@@ -22,6 +22,7 @@ import { autoFormatFilter, escapeFilterValue, SEARCH_FIELDS } from '../utils/hel
 import { extractDataSourceScripts, extractConfigSourceScripts } from '../utils/helpers/logicmodule-scripts.js';
 import { toEpochSeconds, toEpochMillis } from '../utils/helpers/epoch.js';
 import { curateDataSource, compactDataPoint } from '../utils/helpers/datasource-view.js';
+import { parseContentEdits, applyContentEdits } from '../utils/helpers/content-edits.js';
 import { parseScriptEdits, applyScriptEdits, editedFields, COLLECTION_SCRIPT_FIELD, DISCOVERY_SCRIPT_FIELD } from '../utils/helpers/script-edits.js';
 import { buildTopologySourceBody, topologyScriptWarnings, touchesCollectorAttribute } from '../utils/helpers/topologysource-payload.js';
 import { buildPropertySourceBody } from '../utils/helpers/propertysource-payload.js';
@@ -606,6 +607,10 @@ export class LogicMonitorHandlers {
     // A script edit says what changed (scriptEdits); the scripts themselves are not echoed back.
     if (!returnFull && name === 'update_datasource' && result && typeof result === 'object' && Array.isArray(result.scriptEdits)) {
       return compactWriteResult(withoutScriptText(result));
+    }
+    if (!returnFull && name === 'update_widget' && result && typeof result === 'object' && result.contentEdits) {
+      const marker = typeof result.content === 'string' ? `<${result.content.length} characters; read it with get_widget>` : result.content;
+      return compactWriteResult({ ...result, content: marker });
     }
     return !returnFull && isConciseResultTool(name) ? compactWriteResult(result) : result;
   }
@@ -2041,11 +2046,25 @@ export class LogicMonitorHandlers {
         }
 
         case 'update_widget': {
-          const { widgetId, config, columns, tableColumns, ...widgetFields } = args;
+          const { widgetId, config, columns, tableColumns, contentEdits, ...widgetFields } = args;
           const widget: any = { ...widgetFields };
           if (config) Object.assign(widget, config);
           const nameProblem = widgetNameError(widget.name);
           if (nameProblem) throw new InvalidArgumentError(nameProblem);
+          let contentReplacements: number | undefined;
+          if (contentEdits !== undefined) {
+            const edits = parseContentEdits(contentEdits);
+            if (widget.content !== undefined) {
+              throw new InvalidArgumentError('Send either contentEdits or the whole content in config.content, not both: they would edit the same content.');
+            }
+            const saved: any = await this.client.getWidget(widgetId, { fields: 'type,content' });
+            if (saved?.type !== 'text') {
+              throw new InvalidArgumentError(`Widget ${widgetId} is a ${saved?.type ?? 'unknown'} widget; contentEdits only applies to text widgets.`);
+            }
+            const applied = applyContentEdits(saved.content, edits);
+            widget.content = applied.content;
+            contentReplacements = applied.replacements;
+          }
           if (tableColumns !== undefined) {
             const changes = parseJsonArray(tableColumns);
             if (!Array.isArray(changes)) throw new InvalidArgumentError('tableColumns must be a list of column changes.');
@@ -2089,7 +2108,11 @@ export class LogicMonitorHandlers {
             const type = widget.type ?? ((await this.client.getWidget(widgetId, { fields: 'type' })) as any)?.type;
             if (type === 'dynamicTable') throw new InvalidArgumentError(topXErrorMessage(widget.topX));
           }
-          return await this.client.updateWidget(widgetId, widget);
+          const updatedWidget = await this.client.updateWidget(widgetId, widget);
+          // handleToolCall drops the content from this result unless returnFull is set
+          return contentReplacements !== undefined && updatedWidget && typeof updatedWidget === 'object'
+            ? { ...updatedWidget, contentEdits: { replacements: contentReplacements } }
+            : updatedWidget;
         }
 
         case 'find_widgets_using_datasource': {
