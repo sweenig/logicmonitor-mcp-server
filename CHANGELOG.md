@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.26] - 2026-12-14
+- `create_datasource` and `update_datasource` answer LogicMonitor's "invalid instance auto group method" refusal with a hint naming the accepted `instanceAutoGroupMethod` values (`none`, `regex`, `ilp`) and what `instanceAutoGroupMethodParams` means for each, instead of only the generic validation suggestions. The value is still sent as given and LogicMonitor stays the judge.
+
 ## [v2.25] - 2026-12-08
 - New tool `test_topologysource` runs a TopologySource's script (a saved source by `topologySourceId`, or an inline `script`) against a resource on its collector and checks the edges it printed, so a topology script is tested in seconds instead of after the hourly collection. It returns `returned`, `edgeCount`, `edges` (capped by `maxEdges`), `warnings` and the script's output; warnings cover no JSON or no `edges` array, an empty array, edges without `from`, `to` or `type`, and `vertices` printed with no ERI in the script. With `checkEris: true` it lists edge ends that no resource has registered as `predef.externalResourceID` and says how many resources it read (instance ERIs are not checked). A `property` source and a PowerShell source are refused with an explanation. Hidden on read-only servers.
 

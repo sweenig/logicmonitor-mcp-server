@@ -1982,6 +1982,28 @@ describe('LogicMonitorHandlers', () => {
         expect(mockClient.createDataSource).not.toHaveBeenCalled();
       });
 
+      it('answers a refused instanceAutoGroupMethod with the accepted values', async () => {
+        const refused = () => new LogicMonitorApiError('LogicMonitor API Error: 400', {
+          status: 400, errorCode: 1400, errorMessage: 'invalid instance auto group method', path: '/setting/datasources/5',
+        });
+        mockClient.updateDataSource.mockRejectedValueOnce(refused());
+        mockClient.createDataSource.mockRejectedValueOnce(refused());
+        const calls = [
+          handlers.handleToolCall('update_datasource', { dataSourceId: 5, autoDiscoveryConfig: { instanceAutoGroupMethod: 'property', instanceAutoGroupMethodParams: 'x' } }),
+          handlers.handleToolCall('create_datasource', {
+            name: 'B', displayName: 'B', collectMethod: 'script', collectInterval: 300,
+            collectorAttribute: { groovyScript: 'x' }, autoDiscoveryConfig: { instanceAutoGroupMethod: 'property', instanceAutoGroupMethodParams: 'x' },
+          }),
+        ];
+        for (const call of calls) {
+          const error: any = await call.catch(e => e);
+          expect(error).toBeInstanceOf(MCPError);
+          expect(error.message).toBe('invalid instance auto group method');
+          const hint = (error.suggestions ?? []).join(' ');
+          for (const value of ['"none"', '"regex"', '"ilp"', 'instanceAutoGroupMethodParams']) expect(hint).toContain(value);
+        }
+      });
+
       it('does not blank scripts on update, and does not warn about a genuinely new datapoint', async () => {
         mockClient.updateDataSource.mockResolvedValue({ id: 5 });
         const result: any = await handlers.handleToolCall('update_datasource', {
