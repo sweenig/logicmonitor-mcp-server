@@ -8,6 +8,7 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 ## [Unreleased]
 
 ## [v2.26] - 2026-12-14
+- New `portal-manager/restart-running-portals.sh` recreates every running portal container in parallel (or only the portals named as arguments, even if stopped) and ends with the portal list; stopped portals stay stopped. Eight portals restart in about six seconds instead of one call each, and a failed portal is reported with its last output lines and a non-zero exit. The `/deploy` skill uses it.
 - `create_datasource` and `update_datasource` answer LogicMonitor's "invalid instance auto group method" refusal with a hint naming the accepted `instanceAutoGroupMethod` values (`none`, `regex`, `ilp`) and what `instanceAutoGroupMethodParams` means for each, instead of only the generic validation suggestions. The value is still sent as given and LogicMonitor stays the judge.
 
 ## [v2.25] - 2026-12-08
