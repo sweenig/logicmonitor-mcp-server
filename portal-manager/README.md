@@ -66,6 +66,7 @@ LogicMonitor itself.
 
 ```bash
 ./portal-manager/start-portal.sh --name acme   # also restarts (recreates the container); builds the image if missing
+./portal-manager/restart-running-portals.sh    # recreates every running portal in parallel (or only the names given), then lists them
 ./portal-manager/stop-portal.sh --name acme    # stops the container, keeps config and credentials
 ```
 
