@@ -4014,7 +4014,14 @@ export class LogicMonitorHandlers {
       suggestions = [...ErrorSuggestions.validation];
 
       // Add operation-specific suggestions
-      if (toolName.includes('create')) {
+      // Checked first: create_datasource and update_datasource would otherwise fall into the generic branches below
+      if (/invalid instance auto group method/i.test(lmError ?? '')) {
+        suggestions = [
+          'instanceAutoGroupMethod (in autoDiscoveryConfig) accepts only "none", "regex" and "ilp"; "property", "name", "wildvalue" and "ewp" are refused',
+          '"none": no grouping, instanceAutoGroupMethodParams "". "regex": instanceAutoGroupMethodParams is a regular expression matched against the instance name, and the match is the group name. "ilp": instanceAutoGroupMethodParams is an instance-level property name (for example "auto.cluster.name") and instances are grouped by its value',
+          'Nothing was saved; correct the value and call the tool again',
+        ];
+      } else if (toolName.includes('create')) {
         if (toolName.includes('device') || toolName.includes('resource')) {
           code = ErrorCodes.DEVICE_CREATE_FAILED;
           suggestions = [...ErrorSuggestions.deviceCreate];
