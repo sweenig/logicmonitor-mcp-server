@@ -161,6 +161,14 @@ describe('dashboards-and-widgets knowledge resource', () => {
     }
   });
 
+  it('has a worked example of instance property columns on a dynamic table with its quirks', async () => {
+    const content = await readLMResource('lm://knowledge/dashboards-and-widgets');
+    const text = typeof content === 'string' ? content : JSON.stringify(content);
+    for (const term of ['Worked example: a one-datapoint DataSource as a detail table', 'auto.alertingdisabled.level', 'tableColumns', 'schedule_resource_discovery', 'lower-cased', 'after the datapoint columns', 'only datapoint cells', 'lm://knowledge/script-datasource']) {
+      expect(text).toContain(term);
+    }
+  });
+
   it('explains how to build a percentage gauge', async () => {
     const content = await readLMResource('lm://knowledge/dashboards-and-widgets');
     const text = typeof content === 'string' ? content : JSON.stringify(content);
