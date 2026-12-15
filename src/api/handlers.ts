@@ -1027,6 +1027,92 @@ export class LogicMonitorHandlers {
     }
   }
 
+  /** The role fields a tool call sets, in the shape the API takes (string booleans coerced, privileges validated). */
+  private buildRoleBody(args: Record<string, any>): Record<string, any> {
+    const data: Record<string, any> = {};
+    for (const key of ['name', 'description', 'customHelpLabel', 'customHelpURL']) {
+      if (args[key] !== undefined) data[key] = args[key];
+    }
+    for (const key of ['twoFARequired', 'requireEULA']) {
+      if (args[key] !== undefined) data[key] = isTrue(args[key]);
+    }
+    if (args.privileges !== undefined) {
+      const privileges = parseJsonArray(args.privileges);
+      if (!Array.isArray(privileges)) {
+        throw new InvalidArgumentError('privileges must be an array of {objectType, objectId, operation} objects (see get_role for examples)');
+      }
+      data.privileges = privileges.map((p: any, i: number) => {
+        if (!p || typeof p !== 'object' || typeof p.objectType !== 'string' || typeof p.operation !== 'string') {
+          throw new InvalidArgumentError(`privileges[${i}] must be an object with string objectType and operation (and objectId, "*" for all); see get_role for examples`);
+        }
+        return p;
+      });
+    }
+    return data;
+  }
+
+  /** Identity of a privilege: the same four fields LogicMonitor distinguishes by. */
+  private static privilegeKey(p: any): string {
+    return [p?.objectType ?? '', p?.objectId ?? '', p?.operation ?? '', p?.subOperation ?? ''].join('|');
+  }
+
+  /**
+   * LogicMonitor replaces the whole privilege list on update. Refuses (before anything is sent) an update
+   * whose list omits a saved privilege, unless allowRemoval. If the saved role cannot be read the update
+   * is refused too, because nothing can then be checked.
+   */
+  private async checkPrivilegesKept(roleId: number, privileges: any[], allowRemoval: boolean): Promise<void> {
+    if (allowRemoval) return;
+    let saved: any;
+    try {
+      saved = await this.client.getRole(roleId, { fields: 'id,name,privileges' });
+    } catch (error) {
+      throw new MCPError(
+        `Could not read role ${roleId} to check that this update keeps its saved privileges: ${error instanceof Error ? error.message : String(error)}`,
+        ErrorCodes.INVALID_PARAMETERS,
+        { roleId },
+        ['Retry; the update is refused rather than risk dropping privileges', 'Pass allowPrivilegeRemoval:true only if the user explicitly asked to remove privileges'],
+      );
+    }
+    const sent = new Set(privileges.map(p => LogicMonitorHandlers.privilegeKey(p)));
+    const dropped = (Array.isArray(saved?.privileges) ? saved.privileges : []).filter((p: any) => !sent.has(LogicMonitorHandlers.privilegeKey(p)));
+    if (dropped.length > 0) {
+      const list = dropped.slice(0, 20).map((p: any) => `${p.objectType}:${p.objectId || '-'}:${p.operation}${p.subOperation ? '/' + p.subOperation : ''}`).join(', ');
+      throw new MCPError(
+        `update_role refused: this update would remove ${dropped.length} saved privilege(s) from role ${saved?.name ?? roleId}: ${list}${dropped.length > 20 ? ', ...' : ''}. LogicMonitor replaces the whole privilege list. Nothing was changed.`,
+        ErrorCodes.INVALID_PARAMETERS,
+        { roleId, dropped },
+        [
+          'Read the role with get_role and send its full privilege list plus your additions',
+          'Pass allowPrivilegeRemoval:true only when the user explicitly asked for these privileges to be removed',
+        ],
+      );
+    }
+  }
+
+  /** Refuses deleting a role that users still have, naming them. */
+  private async refuseAssignedRoleDeletion(roleId: number): Promise<void> {
+    const role: any = await this.client.getRole(roleId, { fields: 'id,name,associatedUserCount' });
+    if (!role?.associatedUserCount) return;
+    let names: string[] = [];
+    try {
+      const users: any = await this.client.listUsers({
+        filter: `roles.name:${String(role.name)}`,
+        fields: 'id,username,roles',
+        autoPaginate: true,
+      });
+      names = (users?.items ?? [])
+        .filter((u: any) => Array.isArray(u?.roles) && u.roles.some((r: any) => r?.id === roleId))
+        .map((u: any) => u.username);
+    } catch { /* fall back to the count */ }
+    throw new MCPError(
+      `delete_role refused: role ${role.name} (id ${roleId}) is still assigned to ${role.associatedUserCount} user(s)${names.length ? `: ${names.join(', ')}` : ''}. Nothing was deleted.`,
+      ErrorCodes.INVALID_PARAMETERS,
+      { roleId, users: names },
+      ['Move those users to another role with update_user, then delete the role'],
+    );
+  }
+
   /** The DataSource's collection interval in seconds, or undefined when it cannot be read. */
   private async readCollectInterval(dataSourceId: number): Promise<number | undefined> {
     try {
@@ -2916,6 +3002,34 @@ export class LogicMonitorHandlers {
           return await this.client.getRole(args.roleId, {
             fields: args.fields,
           });
+
+        case 'create_role': {
+          const data = this.buildRoleBody(args);
+          return await this.client.createRole(data);
+        }
+
+        case 'update_role': {
+          const data = this.buildRoleBody(args);
+          if (Object.keys(data).length === 0) {
+            throw new InvalidArgumentError('update_role needs at least one field to change besides roleId');
+          }
+          if (data.privileges !== undefined) {
+            await this.checkPrivilegesKept(args.roleId, data.privileges, isTrue(args.allowPrivilegeRemoval));
+          }
+          return await this.client.updateRole(args.roleId, data);
+        }
+
+        case 'delete_role':
+          if (!isTrue(args.confirm)) {
+            throw new MCPError(
+              `delete_role refused: role ${args.roleId} was not deleted because "confirm":true was not passed. Deleting a role is permanent.`,
+              ErrorCodes.INVALID_PARAMETERS,
+              { roleId: args.roleId },
+              ['Read the role with get_role to check it is the right one', 'Pass confirm:true only when the user explicitly asked for this deletion'],
+            );
+          }
+          await this.refuseAssignedRoleDeletion(args.roleId);
+          return await this.client.deleteRole(args.roleId);
 
         // API Tokens
         case 'list_api_tokens': {

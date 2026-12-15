@@ -1368,6 +1368,18 @@ export class LogicMonitorClient {
     return this.request<LMResponse<any>>('GET', `/setting/roles/${roleId}`, undefined, params);
   }
 
+  async createRole(data: Record<string, any>) {
+    return this.request<LMResponse<any>>('POST', '/setting/roles', data);
+  }
+
+  async updateRole(roleId: number, data: Record<string, any>) {
+    return this.request<LMResponse<any>>('PATCH', `/setting/roles/${roleId}`, data);
+  }
+
+  async deleteRole(roleId: number) {
+    return this.request<LMResponse<any>>('DELETE', `/setting/roles/${roleId}`);
+  }
+
   // API Tokens
   async listApiTokens(userId: number, params?: {
     size?: number;

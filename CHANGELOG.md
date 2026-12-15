@@ -7,6 +7,12 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.38] - 2026-12-15
+
+### Added
+
+- `create_role`, `update_role` and `delete_role` manage LogicMonitor roles (name, description, two-factor requirement, privilege list). `update_role` replaces the privilege list, so it refuses an update that would drop a saved privilege (naming them) unless `allowPrivilegeRemoval:true`. `delete_role` needs `confirm:true` and refuses a role still assigned to users, naming them.
+
 ## [v2.37] - 2026-12-15
 
 ### Added

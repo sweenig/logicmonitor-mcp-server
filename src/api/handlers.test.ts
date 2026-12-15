@@ -103,6 +103,9 @@ describe('LogicMonitorHandlers', () => {
       getWebsiteCheckpointData: jest.fn(),
       getWebsiteGroup: jest.fn(),
       listUsers: jest.fn(),
+      createRole: jest.fn(),
+      updateRole: jest.fn(),
+      deleteRole: jest.fn(),
       createUser: jest.fn(),
       updateUser: jest.fn(),
       deleteUser: jest.fn(),
@@ -4865,6 +4868,72 @@ describe('LogicMonitorHandlers', () => {
 
       await handlers.handleToolCall('delete_user', { userId: 9, confirm: 'true' });
       expect(mockClient.deleteUser).toHaveBeenCalledWith(9);
+    });
+
+    it('should create a role, coercing string booleans and validating privileges', async () => {
+      mockClient.createRole.mockResolvedValue({ id: 50 } as any);
+      const privileges = [{ objectType: 'host_group', objectId: '356', operation: 'read', subOperation: '' }];
+
+      await handlers.handleToolCall('create_role', { name: 'r', twoFARequired: 'false', privileges });
+      expect(mockClient.createRole).toHaveBeenCalledWith({ name: 'r', twoFARequired: false, privileges });
+
+      await expect(handlers.handleToolCall('create_role', { name: 'r', privileges: [{ objectType: 'x' }] })).rejects.toThrow('privileges[0]');
+    });
+
+    it('should refuse update_role with nothing to change', async () => {
+      await expect(handlers.handleToolCall('update_role', { roleId: 5 })).rejects.toThrow('at least one field');
+    });
+
+    it('should refuse an update_role that drops saved privileges unless allowPrivilegeRemoval', async () => {
+      const a = { objectType: 'host_group', objectId: '1', operation: 'read', subOperation: '' };
+      const b = { objectType: 'setting', objectId: 'alert.*', operation: 'write', subOperation: '' };
+      mockClient.getRole.mockResolvedValue({ id: 5, name: 'r', privileges: [a, b] } as any);
+      mockClient.updateRole.mockResolvedValue({ id: 5 } as any);
+
+      await expect(handlers.handleToolCall('update_role', { roleId: 5, privileges: [a] })).rejects.toThrow('alert.*');
+      expect(mockClient.updateRole).not.toHaveBeenCalled();
+
+      await handlers.handleToolCall('update_role', { roleId: 5, privileges: [a], allowPrivilegeRemoval: 'true' });
+      expect(mockClient.updateRole).toHaveBeenCalledWith(5, { privileges: [a] });
+
+      await handlers.handleToolCall('update_role', { roleId: 5, privileges: [a, b, { objectType: 'logs', objectId: 'logs', operation: 'read' }] });
+      expect(mockClient.updateRole).toHaveBeenCalledTimes(2);
+    });
+
+    it('should not read the role for an update_role without privileges', async () => {
+      mockClient.updateRole.mockResolvedValue({ id: 5 } as any);
+      mockClient.getRole.mockClear();
+
+      await handlers.handleToolCall('update_role', { roleId: 5, description: 'd' });
+
+      expect(mockClient.getRole).not.toHaveBeenCalled();
+      expect(mockClient.updateRole).toHaveBeenCalledWith(5, { description: 'd' });
+    });
+
+    it('should refuse update_role when the saved role cannot be read', async () => {
+      mockClient.getRole.mockRejectedValue(new Error('boom'));
+      await expect(handlers.handleToolCall('update_role', { roleId: 5, privileges: [] })).rejects.toThrow('Could not read role');
+      expect(mockClient.updateRole).not.toHaveBeenCalled();
+    });
+
+    it('should refuse delete_role without confirm, and for a role still assigned (naming users)', async () => {
+      mockClient.deleteRole.mockResolvedValue({} as any);
+      await expect(handlers.handleToolCall('delete_role', { roleId: 5 })).rejects.toThrow('confirm');
+
+      mockClient.getRole.mockResolvedValue({ id: 5, name: 'r', associatedUserCount: 1 } as any);
+      mockClient.listUsers.mockResolvedValue({ items: [{ username: 'alice', roles: [{ id: 5 }] }, { username: 'bob', roles: [{ id: 6 }] }] } as any);
+      await expect(handlers.handleToolCall('delete_role', { roleId: 5, confirm: true })).rejects.toThrow('alice');
+      expect(mockClient.listUsers).toHaveBeenCalledWith(expect.objectContaining({ filter: 'roles.name:r' }));
+      expect(mockClient.deleteRole).not.toHaveBeenCalled();
+    });
+
+    it('should delete an unassigned role with confirm', async () => {
+      mockClient.getRole.mockResolvedValue({ id: 5, name: 'r', associatedUserCount: 0 } as any);
+      mockClient.deleteRole.mockResolvedValue({} as any);
+
+      await handlers.handleToolCall('delete_role', { roleId: 5, confirm: 'true' });
+
+      expect(mockClient.deleteRole).toHaveBeenCalledWith(5);
     });
 
     it('should list roles', async () => {
