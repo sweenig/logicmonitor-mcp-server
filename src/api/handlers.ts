@@ -198,6 +198,9 @@ const DEFAULT_TEST_MAX_EDGES = 50;
 /** checkEris reads the ERIs of at most this many resources. */
 const ERI_CHECK_MAX_RESOURCES = 1000;
 
+/** checkEris reads the instance ERIs of at most this many of the tested resource's DataSource applications. */
+const ERI_CHECK_MAX_DEVICE_DATASOURCES = 200;
+
 /** Fields of a config version returned by list_resource_configs unless the caller asks for others (no config text or diff). */
 const DEFAULT_CONFIG_VERSION_FIELDS = 'id,version,pollTimestamp,configStatus,changeStatus,comparedWith,configErrMsg,instanceName,dataSourceName,deviceDisplayName';
 
@@ -1230,7 +1233,7 @@ export class LogicMonitorHandlers {
     if (edges.length > maxEdges) result.edgesOmitted = edges.length - maxEdges;
 
     if (isTrue(args.checkEris) && edges.length > 0) {
-      result.eriCheck = await this.checkEdgeEris(edges);
+      result.eriCheck = await this.checkEdgeEris(edges, args.deviceId);
     }
 
     if (warnings.length > 0) result.warnings = warnings;
@@ -1241,11 +1244,12 @@ export class LogicMonitorHandlers {
 
   /**
    * Compare edge ends with the predef.externalResourceID of every resource that has the property (a filter on
-   * autoProperties, which is where LogicMonitor keeps it; at most ERI_CHECK_MAX_RESOURCES are read). Instance
-   * ERIs (from Active Discovery) are not looked at, so an end listed here may still be an instance's ERI;
-   * the result says how far the check looked.
+   * autoProperties, which is where LogicMonitor keeps it; at most ERI_CHECK_MAX_RESOURCES are read) and with
+   * the ERIs Active Discovery gave to the instances of the tested resource's own DataSources. Instances of
+   * other resources are not looked at, so an end listed here may still be one of theirs; the result says how
+   * far the check looked.
    */
-  private async checkEdgeEris(edges: any[]): Promise<Record<string, any>> {
+  private async checkEdgeEris(edges: any[], deviceId: number): Promise<Record<string, any>> {
     const listed: any = await this.client.listResources({
       size: ERI_CHECK_MAX_RESOURCES,
       filter: 'autoProperties.name:predef.externalresourceid',
@@ -1256,12 +1260,44 @@ export class LogicMonitorHandlers {
     for (const item of items) {
       for (const value of eriValuesFromProperties(item?.autoProperties)) registered.add(value);
     }
+    const resourceEris = registered.size;
+
+    let instancesRead = 0;
+    let applicationsRead = 0;
+    let instanceNote = '';
+    try {
+      const applied: any = await this.client.listDeviceDataSources(deviceId, {
+        filter: 'instanceNumber>0',
+        fields: 'id,instanceNumber',
+        size: ERI_CHECK_MAX_DEVICE_DATASOURCES,
+      });
+      const withInstances: any[] = (applied?.items ?? []).filter((a: any) => Number(a?.instanceNumber) > 0);
+      for (const application of withInstances) {
+        const instances: any = await this.client.listDeviceDataSourceInstances(deviceId, application.id, {
+          fields: 'id,autoProperties',
+          size: 1000,
+        });
+        applicationsRead++;
+        for (const instance of instances?.items ?? []) {
+          instancesRead++;
+          for (const value of eriValuesFromProperties(instance?.autoProperties)) registered.add(value);
+        }
+      }
+      if ((applied?.items ?? []).length >= ERI_CHECK_MAX_DEVICE_DATASOURCES) {
+        instanceNote = ` Only the first ${ERI_CHECK_MAX_DEVICE_DATASOURCES} DataSources of the resource were read.`;
+      }
+    } catch (error) {
+      instanceNote = ` The resource's instances could not be read (${error instanceof Error ? error.message : String(error)}), so ERIs on instances were not checked.`;
+    }
+
     const unregistered = edgeEnds(edges).filter(end => !registered.has(end));
     const cutOff = items.length >= ERI_CHECK_MAX_RESOURCES;
     return {
       unregisteredEnds: unregistered,
-      lookedAt: `Compared with predef.externalResourceID on the ${items.length} resource(s) that have it (${registered.size} ERIs).`
-        + ' ERIs that Active Discovery gave to instances were not checked, so an unregistered end may still belong to an instance (list_resource_instances shows them).'
+      lookedAt: `Compared with predef.externalResourceID on the ${items.length} resource(s) that have it (${resourceEris} ERIs)`
+        + ` and on the ${instancesRead} instance(s) in ${applicationsRead} DataSource(s) of resource ${deviceId} (${registered.size - resourceEris} more ERIs).`
+        + ' Instances of other resources were not checked, so an unregistered end may still belong to one of them (list_resource_instances shows them).'
+        + instanceNote
         + (cutOff ? ` Only the first ${ERI_CHECK_MAX_RESOURCES} such resources were read, so an unregistered end may belong to one that was left out.` : ''),
     };
   }
