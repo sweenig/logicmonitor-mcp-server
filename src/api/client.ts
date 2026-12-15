@@ -2046,11 +2046,6 @@ export class LogicMonitorClient {
     return this.request<LMListResponse<any>>('GET', '/website/smcheckpoints', undefined, params);
   }
 
-  // Topology
-  async getTopology(params?: { fields?: string }) {
-    return this.request<LMResponse<any>>('GET', '/topology', undefined, params);
-  }
-
   // Collector Versions
   async listCollectorVersions(params?: {
     size?: number;

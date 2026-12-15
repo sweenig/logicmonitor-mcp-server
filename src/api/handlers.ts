@@ -3711,12 +3711,6 @@ export class LogicMonitorHandlers {
             fields: args.fields,
           });
 
-        // Topology
-        case 'get_topology':
-          return await this.client.getTopology({
-            fields: args.fields,
-          });
-
         case 'list_collector_events':
           return await this.client.listCollectorEvents(args.collectorId, {
             size: args.size,

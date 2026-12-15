@@ -849,7 +849,6 @@ describe('getLogicMonitorTools', () => {
         // The exempt tools return a data series, a script or a derived value rather than a record, so there are no
         // keys to pick from; get_resource_instance_data selects series with datapoints and shrinks them with summarize.
         if (tool.name !== 'get_resource_instance_data' &&
-            tool.name !== 'get_topology' &&
             tool.name !== 'get_widget_data' &&
             tool.name !== 'get_debug_command_result' &&
             tool.name !== 'get_website_checkpoint_data' &&

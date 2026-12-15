@@ -195,7 +195,7 @@ The `/service/services` and `/service/groups` endpoints are legacy (pre-v3) endp
 - ✅ Device Group Properties (List, Update)
 - ✅ Device Group DataSources & Threshold Overrides (List group datasources, Get/Update per-group alert threshold overrides) - backed by `/device/groups/{id}/datasources` and `/device/groups/{id}/datasources/{dsId}/alertsettings`, verified live against a test portal
 
-**Tools:** `get_topology`, `list_resource_group_properties`, `update_resource_group_property`, `list_resource_group_datasources`, `get_resource_group_datasource_thresholds`, `update_resource_group_datasource_thresholds`
+**Tools:** `list_resource_group_properties`, `update_resource_group_property`, `list_resource_group_datasources`, `get_resource_group_datasource_thresholds`, `update_resource_group_datasource_thresholds`
 
 ---
 
@@ -315,7 +315,7 @@ API Operations:
 - deleteTopologySourceById     DELETE /setting/topologysources/{id}
 ```
 
-**Current Status:** ✅ `get_topology` implemented | ❌ Topology source management missing
+**Current Status:** ✅ Topology source management implemented | ❌ Reading a resource's map (no APIv3 endpoint; `get_topology` was removed)
 
 ---
 
