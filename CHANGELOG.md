@@ -7,6 +7,11 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.30] - 2026-12-15
+
+### Changed
+- A guessed ID argument (for example `id` on `delete_resource`) is rejected with a "did you mean `deviceId`" hint instead of failing with an "undefined" path error; `create_resource` without `preferredCollectorId` now says the argument is required instead of LogicMonitor's "Collector(id=0) does not exist". Other tools with alternative modes (single or batch) share the ID check; non-ID unknown arguments are still ignored.
+
 ## [v2.29] - 2026-12-15
 - `get_topology` is removed. It called `GET /topology`, which is not an APIv3 endpoint (404 on every portal checked), so it could never return a map while its description promised Layer 2 and 3 data. Reading a resource's map needs APIv4, which this server does not support. The topology source tools are unchanged, and their descriptions and the topology-sources knowledge resource no longer point at `get_topology`.
 
