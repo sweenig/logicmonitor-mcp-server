@@ -7,6 +7,12 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.37] - 2026-12-15
+
+### Added
+
+- `create_user`, `update_user` and `delete_user` manage LogicMonitor users (roles by id or name, status active/suspended, phone, timezone, view permission, access groups; results show roles as id and name only). The password is sent to LogicMonitor only and never returned. `delete_user` needs `confirm:true`; `update_user` refuses a role change or suspension that would remove an administrator's rights unless `confirm:true`.
+
 ## [v2.36] - 2026-12-15
 
 ### Changed

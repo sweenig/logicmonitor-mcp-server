@@ -4048,6 +4048,99 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
     },
   },
 
+  {
+    name: 'create_user',
+    description: 'Create a user (admin account) in LogicMonitor (LM) monitoring. ' +
+      '\n\n**Required:** username (the login name), email, roles (array of role ids or names). ' +
+      '\n\n**Optional:** firstName, lastName, status ("active" or "suspended"), phone, smsEmail, timezone (e.g. "America/New_York"), viewPermission (object of booleans per area, e.g. {"Dashboards":true,"Settings":false}; see "get\\_user" for the areas), userGroups (array of access group names; see "list\\_access\\_groups"), note, forcePasswordChange (boolean; when true the user must pick a new password at first login, but LogicMonitor then refuses every later update of that user until their email is verified, so leave it unset unless the user asked for it). ' +
+      '\n\n**Credentials:** pass "password" (LogicMonitor requires one) or leave it out when the portal sets one itself; the password is sent to LogicMonitor only and is never returned in the result or written to the log. Tell the new user the password through a channel outside this conversation, or let them use the portal\'s "forgot password" link. ' +
+      '\n\n**Returns:** the created user (without the password; roles as id and name only). Read it back with "get\\_user". ' +
+      '\n\n**Related tools:** "list\\_roles" (role ids), "update\\_user", "delete\\_user".',
+    annotations: {
+      title: 'Create user',
+      readOnlyHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        username: { type: 'string', description: 'Login name of the new user' },
+        email: { type: 'string', description: 'Email address of the new user' },
+        firstName: { type: 'string', description: 'First name' },
+        lastName: { type: 'string', description: 'Last name' },
+        roles: { type: 'array', items: { type: ['number', 'string'] }, description: 'Roles to assign: role ids (numbers) or role names (strings), from "list_roles"' },
+        password: { type: 'string', description: 'Initial password. Sent to LogicMonitor only; never echoed or logged' },
+        forcePasswordChange: { type: 'boolean', description: 'Make the user change the password at first login. Leave unset unless asked: while true, LogicMonitor refuses later updates of a user whose email is unverified' },
+        status: { type: 'string', enum: ['active', 'suspended'], description: 'Account status (default active)' },
+        phone: { type: 'string', description: 'Phone number' },
+        smsEmail: { type: 'string', description: 'Email-to-SMS address' },
+        timezone: { type: 'string', description: 'Timezone, e.g. "America/New_York"' },
+        viewPermission: { type: ['object', 'string'], description: 'Object of booleans per area, e.g. {"Dashboards":true,"Settings":false} (see get_user for the areas)' },
+        userGroups: { type: 'array', items: { type: 'string' }, description: 'Names of the access groups to assign' },
+        note: { type: 'string', description: 'Free-text note on the user' },
+      },
+      additionalProperties: false,
+      required: ['username', 'email', 'roles'],
+    },
+  },
+  {
+    name: 'update_user',
+    description: 'Update a user (admin account) in LogicMonitor (LM) monitoring; only the fields you send change (PATCH). ' +
+      '\n\n**Required:** userId (from "list\\_users"). ' +
+      '\n\n**Updatable:** username, email, firstName, lastName, roles (array of role ids or names; this REPLACES the whole role list), status ("active" or "suspended": suspending revokes login without deleting the user), phone, smsEmail, timezone, viewPermission, userGroups (array of access group names; REPLACES the list), note, password (never echoed or logged), forcePasswordChange. ' +
+      '\n\n**Safeguard:** the tool reads the saved roles first and REFUSES a roles change that would remove the "administrator" role, and a status change that suspends an administrator, unless "confirm":true is passed. Pass it only when the user has explicitly asked to take that admin access away. ' +
+      '\n\n**Returns:** the updated user (without the password; roles as id and name only). Read it back with "get\\_user". ' +
+      '\n\n**Related tools:** "get\\_user", "list\\_roles", "create\\_user", "delete\\_user".',
+    annotations: {
+      title: 'Update user',
+      readOnlyHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        userId: { type: 'number', description: 'The ID of the user to update' },
+        username: { type: 'string', description: 'New login name' },
+        email: { type: 'string', description: 'New email address' },
+        firstName: { type: 'string', description: 'First name' },
+        lastName: { type: 'string', description: 'Last name' },
+        roles: { type: 'array', items: { type: ['number', 'string'] }, description: 'The complete new role list: role ids or names. Replaces the current roles' },
+        password: { type: 'string', description: 'New password. Sent to LogicMonitor only; never echoed or logged' },
+        forcePasswordChange: { type: 'boolean', description: 'Make the user change the password at next login; send false to clear it (LogicMonitor refuses updates of an unverified-email user while it is true)' },
+        status: { type: 'string', enum: ['active', 'suspended'], description: 'Account status' },
+        phone: { type: 'string', description: 'Phone number' },
+        smsEmail: { type: 'string', description: 'Email-to-SMS address' },
+        timezone: { type: 'string', description: 'Timezone, e.g. "America/New_York"' },
+        viewPermission: { type: ['object', 'string'], description: 'Object of booleans per area, e.g. {"Dashboards":true,"Settings":false} (see get_user for the areas)' },
+        userGroups: { type: 'array', items: { type: 'string' }, description: 'Names of the access groups; replaces the current list' },
+        note: { type: 'string', description: 'Free-text note on the user' },
+        confirm: { type: 'boolean', description: 'Set true to allow a change that removes administrator rights (only when the user explicitly asked for it)' },
+      },
+      additionalProperties: false,
+      required: ['userId'],
+    },
+  },
+  {
+    name: 'delete_user',
+    description: 'Delete a user (admin account) from LogicMonitor (LM) monitoring. ' +
+      '\n\n**⚠️ WARNING:** permanent; the user and their API tokens are removed and cannot be restored. To only revoke access, use "update\\_user" with status:"suspended" instead. ' +
+      '\n\n**Required:** userId (from "list\\_users") and "confirm":true. Without confirm the tool refuses and changes nothing; pass it only when the user has explicitly asked for this user to be deleted. ' +
+      '\n\n**Before deleting:** read the user with "get\\_user" and check the username and roles are the intended ones. ' +
+      '\n\n**Related tools:** "get\\_user", "update\\_user".',
+    annotations: {
+      title: 'Delete user',
+      readOnlyHint: false,
+      destructiveHint: true,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        userId: { type: 'number', description: 'The ID of the user to delete' },
+        confirm: { type: 'boolean', description: 'Must be true: confirms the user explicitly asked for this deletion' },
+      },
+      additionalProperties: false,
+      required: ['userId', 'confirm'],
+    },
+  },
+
   // Role Tools
   {
     name: 'list_roles',
@@ -4069,7 +4162,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n- "What roles exist?" → List all to see options' +
       '\n- "Who can delete resources/devices?" → Check which roles have delete permissions' +
       '\n- "Create read-only user" → Find "readonly" role ID for user creation' +
-      '\n\n**Workflow:** Use this tool to discover roles, then "get\\_role" for detailed permissions, then assign the role to users in LogicMonitor (user create/update is not available in this MCP). ' +
+      '\n\n**Workflow:** Use this tool to discover roles, then "get\\_role" for detailed permissions, then assign the role to users with "create\\_user" or "update\\_user". ' +
       '\n\n**Important:** LogicMonitor may return a negative "total" value due to a known upstream API limitation - this does not mean the request failed. Never use "total" to count or check for results; check the length of the "items" array instead, and use pagination (size/offset) or autoPaginate: true to retrieve all items across pages. ' +
       '\n\n**Related tools:** "get\\_role" (detailed permissions), "list\\_users" (see user assignments).',
     annotations: {

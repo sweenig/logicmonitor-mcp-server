@@ -1335,6 +1335,18 @@ export class LogicMonitorClient {
     return this.request<LMResponse<any>>('GET', `/setting/admins/${userId}`, undefined, params);
   }
 
+  async createUser(data: Record<string, any>) {
+    return this.request<LMResponse<any>>('POST', '/setting/admins', data);
+  }
+
+  async updateUser(userId: number, data: Record<string, any>) {
+    return this.request<LMResponse<any>>('PATCH', `/setting/admins/${userId}`, data);
+  }
+
+  async deleteUser(userId: number) {
+    return this.request<LMResponse<any>>('DELETE', `/setting/admins/${userId}`);
+  }
+
   // Roles
   async listRoles(params?: {
     size?: number;

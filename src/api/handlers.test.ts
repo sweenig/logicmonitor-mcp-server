@@ -103,6 +103,9 @@ describe('LogicMonitorHandlers', () => {
       getWebsiteCheckpointData: jest.fn(),
       getWebsiteGroup: jest.fn(),
       listUsers: jest.fn(),
+      createUser: jest.fn(),
+      updateUser: jest.fn(),
+      deleteUser: jest.fn(),
       getUser: jest.fn(),
       listRoles: jest.fn(),
       getRole: jest.fn(),
@@ -4762,6 +4765,106 @@ describe('LogicMonitorHandlers', () => {
       });
 
       expect(result).toEqual(mockUser);
+    });
+
+    it('should create a user with roles as ids and names and no forced password change unless asked', async () => {
+      mockClient.createUser.mockResolvedValue({ id: 9, username: 'new', password: 'secret' } as any);
+
+      const result: any = await handlers.handleToolCall('create_user', {
+        username: 'new', email: 'n@example.com', roles: [3, 'readonly', '5'], password: 'secret', userGroups: '["Customer A"]',
+      });
+
+      expect(mockClient.createUser).toHaveBeenCalledWith(expect.objectContaining({
+        username: 'new',
+        roles: [{ id: 3 }, { name: 'readonly' }, { id: 5 }],
+        userGroups: ['Customer A'],
+        status: 'active',
+      }));
+      expect(mockClient.createUser.mock.calls[0][0]).not.toHaveProperty('forcePasswordChange');
+      expect(result.password).toBeUndefined();
+      expect(result.username).toBe('new');
+    });
+
+    it('should coerce a string forcePasswordChange on create_user', async () => {
+      mockClient.createUser.mockResolvedValue({ id: 9 } as any);
+
+      await handlers.handleToolCall('create_user', {
+        username: 'n', email: 'n@example.com', roles: [1], forcePasswordChange: 'false',
+      });
+
+      expect(mockClient.createUser).toHaveBeenCalledWith(expect.objectContaining({ forcePasswordChange: false }));
+    });
+
+    it('should return only id and name of the roles and accept viewPermission as an object or JSON string', async () => {
+      mockClient.createUser.mockResolvedValue({ id: 9, roles: [{ id: 2, name: 'readonly', privileges: [{}] }] } as any);
+
+      const result: any = await handlers.handleToolCall('create_user', {
+        username: 'n', email: 'n@example.com', roles: [2], viewPermission: '{"Settings":false}',
+      });
+
+      expect(result.roles).toEqual([{ id: 2, name: 'readonly' }]);
+      expect(mockClient.createUser).toHaveBeenCalledWith(expect.objectContaining({ viewPermission: { Settings: false } }));
+      await expect(handlers.handleToolCall('create_user', {
+        username: 'n', email: 'n@example.com', roles: [2], viewPermission: 'All',
+      })).rejects.toThrow('viewPermission');
+    });
+
+    it('should update a user without reading it when roles and status are not touched', async () => {
+      mockClient.updateUser.mockResolvedValue({ id: 9, phone: '1' } as any);
+
+      await handlers.handleToolCall('update_user', { userId: 9, phone: '1' });
+
+      expect(mockClient.getUser).not.toHaveBeenCalled();
+      expect(mockClient.updateUser).toHaveBeenCalledWith(9, { phone: '1' });
+    });
+
+    it('should refuse update_user with nothing to change', async () => {
+      await expect(handlers.handleToolCall('update_user', { userId: 9 })).rejects.toThrow('at least one field');
+    });
+
+    it('should refuse a role change that removes the administrator role without confirm', async () => {
+      mockClient.getUser.mockResolvedValue({ id: 9, username: 'boss', status: 'active', roles: [{ id: 1, name: 'administrator' }] } as any);
+
+      await expect(handlers.handleToolCall('update_user', { userId: 9, roles: [3] })).rejects.toThrow('administrator');
+      expect(mockClient.updateUser).not.toHaveBeenCalled();
+    });
+
+    it('should refuse suspending an administrator without confirm', async () => {
+      mockClient.getUser.mockResolvedValue({ id: 9, username: 'boss', status: 'active', roles: [{ id: 1, name: 'administrator' }] } as any);
+
+      await expect(handlers.handleToolCall('update_user', { userId: 9, status: 'suspended' })).rejects.toThrow('suspend');
+      expect(mockClient.updateUser).not.toHaveBeenCalled();
+    });
+
+    it('should allow the admin-removing change with confirm (also as a string)', async () => {
+      mockClient.updateUser.mockResolvedValue({ id: 9 } as any);
+
+      await handlers.handleToolCall('update_user', { userId: 9, roles: [3], confirm: 'true' });
+
+      expect(mockClient.getUser).not.toHaveBeenCalled();
+      expect(mockClient.updateUser).toHaveBeenCalledWith(9, { roles: [{ id: 3 }] });
+    });
+
+    it('should allow a role change that keeps the administrator role, and one on a non-administrator', async () => {
+      mockClient.updateUser.mockResolvedValue({ id: 9 } as any);
+      mockClient.getUser.mockResolvedValue({ id: 9, username: 'boss', status: 'active', roles: [{ id: 1, name: 'administrator' }] } as any);
+      await handlers.handleToolCall('update_user', { userId: 9, roles: [1, 3] });
+
+      mockClient.getUser.mockResolvedValue({ id: 8, username: 'ro', status: 'active', roles: [{ id: 3, name: 'readonly' }] } as any);
+      await handlers.handleToolCall('update_user', { userId: 8, roles: [4], status: 'suspended' });
+
+      expect(mockClient.updateUser).toHaveBeenCalledTimes(2);
+    });
+
+    it('should refuse to delete a user without confirm and delete with it', async () => {
+      mockClient.deleteUser.mockResolvedValue({} as any);
+
+      await expect(handlers.handleToolCall('delete_user', { userId: 9 })).rejects.toThrow('confirm');
+      await expect(handlers.handleToolCall('delete_user', { userId: 9, confirm: 'false' })).rejects.toThrow('confirm');
+      expect(mockClient.deleteUser).not.toHaveBeenCalled();
+
+      await handlers.handleToolCall('delete_user', { userId: 9, confirm: 'true' });
+      expect(mockClient.deleteUser).toHaveBeenCalledWith(9);
     });
 
     it('should list roles', async () => {
