@@ -4221,6 +4221,86 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
     },
   },
 
+  {
+    name: 'create_role',
+    description: 'Create a role (permission set) in LogicMonitor (LM) monitoring. ' +
+      '\n\n**Required:** name. ' +
+      '\n\n**Optional:** description, twoFARequired (boolean), requireEULA (boolean), customHelpLabel, customHelpURL, privileges (array of privilege objects). ' +
+      '\n\n**Privilege object:** {"objectType": ..., "objectId": ..., "operation": ..., "subOperation": ...}. objectType is the area (e.g. `host_group`, `dashboard_group`, `report_group`, `website_group`, `setting`, `module`, `logs`, `help`); objectId is the object it applies to: "*" for all, a group id for one group (e.g. host_group "356"), or a setting name (e.g. "alert.*", "useraccess.*"); operation is "read", "write", "ack", "sdt", "threshold", "none", ... and subOperation is usually "". Scoping a role to one resource group means a host_group privilege with that group\'s id as objectId. Copy shapes from "get\_role" of an existing role (list_roles with fields:"*" shows them all). ' +
+      '\n\n**Returns:** the created role. Read it back with "get\_role". ' +
+      '\n\n**Related tools:** "get\_role", "list\_roles", "update\_role", "delete\_role", "create\_user".',
+    annotations: {
+      title: 'Create role',
+      readOnlyHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Role name' },
+        description: { type: 'string', description: 'Role description' },
+        twoFARequired: { type: 'boolean', description: 'Require two-factor authentication for users with this role' },
+        requireEULA: { type: 'boolean', description: 'Require users to accept the EULA' },
+        customHelpLabel: { type: 'string', description: 'Custom help link label' },
+        customHelpURL: { type: 'string', description: 'Custom help link URL' },
+        privileges: { type: ['array', 'string'], items: { type: 'object' }, description: 'Privilege objects: {objectType, objectId, operation, subOperation}; see the tool description and get_role' },
+      },
+      additionalProperties: false,
+      required: ['name'],
+    },
+  },
+  {
+    name: 'update_role',
+    description: 'Update a role (permission set) in LogicMonitor (LM) monitoring; only the fields you send change (PATCH). ' +
+      '\n\n**Required:** roleId (from "list\\_roles"). ' +
+      '\n\n**Updatable:** name, description, twoFARequired, requireEULA, customHelpLabel, customHelpURL, privileges. ' +
+      '\n\n**⚠️ privileges REPLACES the whole list.** To add or remove one privilege: read the role with "get\\_role", then send its full privilege list with your change (privilege object shape: see "create\\_role"). ' +
+      '\n\n**Safeguard:** the tool reads the saved privileges first and REFUSES an update whose list omits a saved privilege (it names the ones that would be dropped) unless "allowPrivilegeRemoval":true is passed. Pass it only when the user has explicitly asked for those privileges to be removed. ' +
+      '\n\n**Returns:** the updated role. Read it back with "get\\_role". ' +
+      '\n\n**Related tools:** "get\\_role", "create\\_role", "delete\\_role".',
+    annotations: {
+      title: 'Update role',
+      readOnlyHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        roleId: { type: 'number', description: 'The ID of the role to update' },
+        name: { type: 'string', description: 'New role name' },
+        description: { type: 'string', description: 'Role description' },
+        twoFARequired: { type: 'boolean', description: 'Require two-factor authentication' },
+        requireEULA: { type: 'boolean', description: 'Require users to accept the EULA' },
+        customHelpLabel: { type: 'string', description: 'Custom help link label' },
+        customHelpURL: { type: 'string', description: 'Custom help link URL' },
+        privileges: { type: ['array', 'string'], items: { type: 'object' }, description: 'The complete new privilege list; replaces the saved one' },
+        allowPrivilegeRemoval: { type: 'boolean', description: 'Set true to allow an update that drops saved privileges (only when the user explicitly asked for it)' },
+      },
+      additionalProperties: false,
+      required: ['roleId'],
+    },
+  },
+  {
+    name: 'delete_role',
+    description: 'Delete a role (permission set) from LogicMonitor (LM) monitoring. ' +
+      '\n\n**⚠️ WARNING:** permanent. ' +
+      '\n\n**Required:** roleId (from "list\\_roles") and "confirm":true. Without confirm the tool refuses and changes nothing; pass it only when the user has explicitly asked for this role to be deleted. ' +
+      '\n\n**Safeguard:** a role still assigned to users is refused, and the users are named; move them to another role with "update\\_user" first. ' +
+      '\n\n**Related tools:** "get\\_role", "update\\_user".',
+    annotations: {
+      title: 'Delete role',
+      readOnlyHint: false,
+      destructiveHint: true,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        roleId: { type: 'number', description: 'The ID of the role to delete' },
+        confirm: { type: 'boolean', description: 'Must be true: confirms the user explicitly asked for this deletion' },
+      },
+      additionalProperties: false,
+      required: ['roleId', 'confirm'],
+    },
+  },
+
   // API Token Tools
   {
     name: 'list_api_tokens',

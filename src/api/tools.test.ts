@@ -421,6 +421,9 @@ describe('getLogicMonitorTools', () => {
         expect(toolNames).toContain('get_user');
         expect(toolNames).toContain('list_roles');
         expect(toolNames).toContain('get_role');
+        expect(toolNames).toContain('create_role');
+        expect(toolNames).toContain('update_role');
+        expect(toolNames).toContain('delete_role');
       });
 
       it('should mark user/role tools as read-only', () => {
