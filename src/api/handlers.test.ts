@@ -197,7 +197,6 @@ describe('LogicMonitorHandlers', () => {
       updateIntegration: jest.fn(),
       deleteIntegration: jest.fn(),
       listWebsiteCheckpoints: jest.fn(),
-      getTopology: jest.fn(),
       listCollectorVersions: jest.fn(),
       getCollectorDownloadToken: jest.fn(),
       getRestBaseUrl: jest.fn(),
@@ -6304,17 +6303,13 @@ describe('LogicMonitorHandlers', () => {
       expect(mockClient.deleteIntegration).toHaveBeenCalled();
     });
 
-    it('should handle topology and collector versions', async () => {
-      const mockTopology = { nodes: [], links: [] };
+    it('should handle collector versions', async () => {
       const mockVersions = { items: [{ version: '1.0.0' }], total: 1 };
 
-      mockClient.getTopology.mockResolvedValue(mockTopology);
       mockClient.listCollectorVersions.mockResolvedValue(mockVersions);
 
-      await handlers.handleToolCall('get_topology', {});
       await handlers.handleToolCall('list_collector_versions', {});
 
-      expect(mockClient.getTopology).toHaveBeenCalled();
       expect(mockClient.listCollectorVersions).toHaveBeenCalled();
     });
   });

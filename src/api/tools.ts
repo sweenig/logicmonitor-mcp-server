@@ -1402,7 +1402,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n\n**checkEris:** with true, compares every edge end with the predef.externalResourceID of the resources that have it (up to 1,000) and returns eriCheck { unregisteredEnds, lookedAt }; an edge draws only when both ends are registered ERIs. lookedAt says how many resources were read; ERIs that Active Discovery gave to instances are not checked, so an unregistered end may still be an instance\'s (in practice most ends of a script that maps a resource\'s instances are listed). ' +
       '\n\n**Not supported:** a "property" TopologySource (no script to run) and a PowerShell one (the collector\'s !posh runs a script file, not script text) are refused with an explanation. ' +
       '\n\n**⚠️ Safety warning:** runs the script on the collector with its privileges (same as "execute\\_groovy\\_script"). ' +
-      '\n\n**Related tools:** "get\\_topologysource", "create\\_topologysource", "update\\_topologysource", "get\\_topology". Writing one: MCP resource "lm://knowledge/topology-sources".',
+      '\n\n**Related tools:** "get\\_topologysource", "create\\_topologysource", "update\\_topologysource". Writing one: MCP resource "lm://knowledge/topology-sources".',
     annotations: {
       title: 'Test a TopologySource script against a resource',
       readOnlyHint: false,
@@ -8946,9 +8946,9 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
     name: 'list_topologysources',
     description: 'List all TopologySources in LogicMonitor (LM) monitoring. ' +
       '\n\n**Returns:** Array of TopologySources with: id, name, description, appliesTo logic, scriptType, group. ' +
-      '\n\n**What are TopologySources:** LogicModules whose script runs against matching resources and prints **edges** (from/to pairs), which LogicMonitor draws as a topology map (read a resource\'s map with "get\\_topology"). Every from/to is an external resource id (ERI), not a name you make up: an edge only draws when both ends match the ERI of a resource or instance. ' +
+      '\n\n**What are TopologySources:** LogicModules whose script runs against matching resources and prints **edges** (from/to pairs), which LogicMonitor draws as a topology map. Every from/to is an external resource id (ERI), not a name you make up: an edge only draws when both ends match the ERI of a resource or instance. ' +
       '\n\n**Important:** LogicMonitor may return a negative "total" value due to a known upstream API limitation - this does not mean the request failed. Check the length of the "items" array instead, and use pagination (size/offset) or autoPaginate: true to retrieve all items across pages. ' +
-      '\n\n**Related tools:** "get\\_topologysource" (full script/details), "get\\_topology" (a resource\'s map).',
+      '\n\n**Related tools:** "get\\_topologysource" (full script/details).',
     annotations: {
       title: 'List TopologySources',
       readOnlyHint: true,
@@ -8994,7 +8994,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       '\n\n**Collection methods:** "script" (default; a Groovy or PowerShell script) or "property" (no script: "properties" is a JSON array string mapping a resource property that lists related ERIs to an edge type). ' +
       '\n\n**Script storage:** the API nests the script in collectorAttribute (groovyScript for Groovy and PowerShell alike, scriptType "embed"/"powerShell"); pass flat "script", "scriptType", "properties" and "manualConnections" and the tool nests them. A "script" source with no script text, or a "property" source with no "properties", is refused. ' +
       '\n\n**Script check:** a script that never mentions "edges" (or registerEdge / generateTopology), or that prints "vertices" and never mentions an ERI, is still saved but the result carries "warnings" saying it will probably map nothing (comments are ignored; it is a warning, not a refusal, because a script may build its JSON dynamically). ' +
-      '\n\n**Related tools:** "get\\_topologysource" (model a new one on an existing one), "update\\_topologysource", "delete\\_topologysource", "get\\_topology".',
+      '\n\n**Related tools:** "get\\_topologysource" (model a new one on an existing one), "update\\_topologysource", "delete\\_topologysource".',
     annotations: {
       title: 'Create TopologySource',
       readOnlyHint: false,
@@ -9068,49 +9068,6 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       },
       additionalProperties: false,
       required: ['topologySourceId'],
-    },
-  },
-
-  // Topology
-  {
-    name: 'get_topology',
-    description: 'Get network topology information in LogicMonitor (LM) monitoring. ' +
-      '\n\n**Returns:** Network topology data with: resource/device relationships, network connections, parent-child hierarchies, Layer 2/Layer 3 connectivity maps. ' +
-      '\n\n**What is topology:** Automatically discovered network relationship map showing how resource/device connect to each other. LogicMonitor uses SNMP, CDP (Cisco Discovery Protocol), LLDP (Link Layer Discovery Protocol), and other methods to build network topology maps. ' +
-      '\n\n**When to use:**' +
-      '\n- Understand network architecture and resource/device relationships' +
-      '\n- Visualize network connectivity' +
-      '\n- Plan network changes' +
-      '\n- Troubleshoot connectivity issues' +
-      '\n- Document network infrastructure' +
-      '\n' +
-      '\n\n**Topology information includes:** ' +
-      '\n- **Physical connections:** Which resource/device are physically connected (switch ports, router interfaces) ' +
-      '\n- **Logical relationships:** Parent-child relationships (gateway → firewall → switches → servers) ' +
-      '\n- **Layer 2 topology:** MAC address tables, VLANs, switch port connections ' +
-      '\n- **Layer 3 topology:** IP routing, subnets, default gateways ' +
-      '\n\n**Use cases:** ' +
-      '\n- **Network visualization:** See how your network is structured ' +
-      '\n- **Impact analysis:** "If this switch fails, what resource/device lose connectivity?" ' +
-      '\n- **Capacity planning:** Identify network bottlenecks and heavily-utilized links ' +
-      '\n- **Documentation:** Auto-generated network diagrams ' +
-      '\n- **Troubleshooting:** Trace connection paths between resource/device ' +
-      '\n\n**How LogicMonitor discovers topology:** ' +
-      '\n- CDP/LLDP: Cisco and other vendors broadcast neighbor information ' +
-      '\n- SNMP: Query resource/device interface tables, ARP tables, routing tables ' +
-      '\n- Traceroute: Active probing to discover paths ' +
-      '\n- Parent/child relationships: Based on gateway configuration ' +
-      '\n\n**Related tools:** "list\\_resources" (view resources/devices), "get\\_resource" (device details including connections).',
-    annotations: {
-      title: 'Get network topology',
-      readOnlyHint: true,
-    },
-    inputSchema: {
-      type: 'object',
-      properties: {
-        ...fieldsSchema,
-      },
-      additionalProperties: false,
     },
   },
 

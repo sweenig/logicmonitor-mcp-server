@@ -640,7 +640,6 @@ The server provides 158 tools for comprehensive LogicMonitor operations. Tools a
 - `list_collector_versions` - List available collector versions
 - `list_netscans` - List network discovery scans
 - `get_netscan` - Get NetScan details
-- `get_topology` - Get network topology information
 
 **Write Operations:**
 - `create_netscan` - Create NetScan

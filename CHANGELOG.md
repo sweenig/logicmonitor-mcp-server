@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.29] - 2026-12-15
+- `get_topology` is removed. It called `GET /topology`, which is not an APIv3 endpoint (404 on every portal checked), so it could never return a map while its description promised Layer 2 and 3 data. Reading a resource's map needs APIv4, which this server does not support. The topology source tools are unchanged, and their descriptions and the topology-sources knowledge resource no longer point at `get_topology`.
+
 ## [v2.28] - 2026-12-15
 - `update_resource_datasource` now says why it cannot change a resource datasource instead of returning a bare "HTTP 405 Method Not Allowed": LogicMonitor answers PATCH and PUT on `/device/devices/{id}/devicedatasources/{id}` with 405 for both `stopMonitoring` and `disableAlerting` (checked on haservicestest), so the error names that and points to `create_resource_sdt` (`DeviceDataSourceSDT`) for silencing alerts. The description states the limit. String booleans (`"true"`) from MCP clients are now accepted.
 
