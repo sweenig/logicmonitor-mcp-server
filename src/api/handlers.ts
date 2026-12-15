@@ -469,6 +469,63 @@ async function resolveDashboardGroup(client: LogicMonitorClient, args: any): Pro
   return matches[0].id;
 }
 
+const SAVED_MAP_MAX_404_RUN = 10;
+const SAVED_MAP_MAX_PROBES = 50;
+
+/**
+ * LogicMonitor keeps the source portal's savedMapId on import and shows whatever map has that id here. The public API
+ * has no maps endpoint, but updating a savedMap widget with a savedMapId returns that map's name and group (404 when
+ * the id does not exist), so try ids 1, 2, 3... until the name and group match the file's.
+ */
+async function repointSavedMap(
+  client: LogicMonitorClient,
+  widgetId: number,
+  config: any,
+  actual: any
+): Promise<{ info?: string; warning?: string }> {
+  let found: number | undefined;
+  let probes = 0;
+  let notFoundRun = 0;
+  let stopped = 'the probe cap';
+  for (let id = 1; probes < SAVED_MAP_MAX_PROBES; id++) {
+    if (id === Number(config.savedMapId)) continue; // LogicMonitor already told us what this id is
+    probes++;
+    try {
+      const updated: any = await client.updateWidget(widgetId, { savedMapId: id });
+      notFoundRun = 0;
+      if (updated?.savedMapName === config.savedMapName && updated?.savedMapGroupName === config.savedMapGroupName) {
+        found = id; // the first match wins
+        break;
+      }
+    } catch (error) {
+      if (error instanceof LogicMonitorApiError && error.status === 404) {
+        if (++notFoundRun >= SAVED_MAP_MAX_404_RUN) {
+          stopped = `${SAVED_MAP_MAX_404_RUN} missing ids in a row`;
+          break;
+        }
+      } else {
+        return { warning: savedMapWarning(config, actual, `The search stopped after ${probes} id(s) tried because LogicMonitor answered: ${error instanceof Error ? error.message : String(error)}.`) };
+      }
+    }
+  }
+  if (found !== undefined) {
+    return {
+      info: `Widget "${config.name}": the file's saved map id ${config.savedMapId} is "${actual?.savedMapName}" (group "${actual?.savedMapGroupName}") on this portal, so it was re-pointed at saved map id ${found}, "${config.savedMapName}" (group "${config.savedMapGroupName}"), after trying ${probes} id(s). If two maps in that group share the name, the first id found was used.`,
+    };
+  }
+  // restore what LogicMonitor made on import
+  try {
+    await client.updateWidget(widgetId, { savedMapId: Number(config.savedMapId) });
+  } catch {
+    // best effort: the warning below still tells the user which map is shown
+  }
+  return { warning: savedMapWarning(config, actual, `No map with that name and group was found after trying ${probes} id(s) (stopped at ${stopped}); the widget was left as LogicMonitor made it.`) };
+}
+
+function savedMapWarning(config: any, actual: any, tail: string): string {
+  return `Widget "${config.name}" is a saved map: the file names "${config.savedMapName}" (group "${config.savedMapGroupName}") but this portal shows "${actual?.savedMapName}" (group "${actual?.savedMapGroupName}") for saved map id ${config.savedMapId}. ${tail} Point it at the right map in the UI.`;
+}
+
 async function importDashboard(client: LogicMonitorClient, args: any): Promise<any> {
   if ((args.dashboard === undefined) === (args.filePath === undefined)) {
     throw new InvalidArgumentError('Pass exactly one of dashboard (the exported JSON) or filePath.');
@@ -498,6 +555,7 @@ async function importDashboard(client: LogicMonitorClient, args: any): Promise<a
   const created: Array<{ id: number; name: string; position: WidgetPosition }> = [];
   const failures: Array<{ widget: string; error: string }> = [];
   const warnings: string[] = [];
+  const notes: string[] = [];
   for (const { position, config } of parsed.widgets) {
     try {
       const widget: any = await client.createWidget({ ...config, dashboardId: dashboard.id });
@@ -506,9 +564,9 @@ async function importDashboard(client: LogicMonitorClient, args: any): Promise<a
         // LogicMonitor keeps the savedMapId and quietly shows whatever map has that id on this portal
         const actual: any = widget.savedMapName === undefined ? await client.getWidget(widget.id) : widget;
         if (actual?.savedMapName !== config.savedMapName || actual?.savedMapGroupName !== config.savedMapGroupName) {
-          warnings.push(
-            `Widget "${config.name}" is a saved map: the file names "${config.savedMapName}" (group "${config.savedMapGroupName}") but this portal shows "${actual?.savedMapName}" (group "${actual?.savedMapGroupName}") for saved map id ${config.savedMapId}. Point it at the right map in the UI.`
-          );
+          const note = await repointSavedMap(client, widget.id, config, actual);
+          if (note.warning) warnings.push(note.warning);
+          if (note.info) notes.push(note.info);
         }
       }
     } catch (error) {
@@ -542,6 +600,7 @@ async function importDashboard(client: LogicMonitorClient, args: any): Promise<a
       createdWidgets: created.length,
       failedWidgets: failures,
       ...(warnings.length > 0 ? { warnings } : {}),
+      ...(notes.length > 0 ? { savedMaps: notes } : {}),
       note: rolledBack
         ? 'At least one widget could not be created, so the new dashboard was deleted. Fix the failures, or pass keepPartial:true to keep what was built.'
         : `At least one widget could not be created and the new dashboard ${dashboard.id} could not be deleted; delete it with delete_dashboard.`,
@@ -557,6 +616,7 @@ async function importDashboard(client: LogicMonitorClient, args: any): Promise<a
     createdWidgets: created.length,
     failedWidgets: failures,
     ...(warnings.length > 0 ? { warnings } : {}),
+    ...(notes.length > 0 ? { savedMaps: notes } : {}),
   };
 }
 

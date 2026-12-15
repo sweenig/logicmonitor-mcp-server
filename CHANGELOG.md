@@ -7,6 +7,12 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.35] - 2026-12-15
+
+### Changed
+
+- `import_dashboard` re-points a saved map widget at the map with the file's name and group on the target portal by trying saved map ids (stopping after 10 missing ids in a row or 50 tries). The result reports the id used in `savedMaps`; when no map matches, the widget is left as LogicMonitor made it and the warning says how many ids were tried.
+
 ## [v2.34] - 2026-12-15
 
 ### Changed

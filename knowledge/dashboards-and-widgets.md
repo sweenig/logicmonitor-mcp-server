@@ -91,7 +91,7 @@ One number for the whole dashboard, for example "% of portals violating a check"
 Shows a map saved in the portal UI (Maps). `config.savedMapId`, the id of that map, is required; the field is not `mapId`, and `create_widget` refuses a savedMap widget without it (LogicMonitor itself only says `invalid savedMapId`). Example: `create_widget` with `type:"savedMap"` and `config:{"savedMapId":2}`; `get_widget` then returns `savedMapId:2`, `savedMapName:"SANTA"` and `savedMapGroupName:"WEE"`, so read the name and group back to confirm it is the map you meant.
 
 - **No tool lists or creates maps.** The public API has no maps endpoint, so the id comes from the map's URL in the UI, or from `get_widget` on a savedMap widget that already shows it.
-- **The id is per portal.** The same id can be a different map on another portal and LogicMonitor shows it without an error; `import_dashboard` warns when the names differ.
+- **The id is per portal.** The same id can be a different map on another portal and LogicMonitor shows it without an error; `import_dashboard` checks the name and group after creating the widget and, when they differ, tries ids 1, 2, 3... by updating the widget's `savedMapId` (LogicMonitor answers with that map's name and group, or 404 when the id does not exist) until it finds the file's map. It stops after 10 missing ids in a row or 50 tries, reports the id used in `savedMaps` (the first match wins when two maps share a name and group), and otherwise leaves the widget as LogicMonitor made it with a warning that says how many ids were tried.
 
 ## After renaming a DataSource
 

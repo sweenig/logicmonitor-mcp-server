@@ -3167,6 +3167,59 @@ describe('LogicMonitorHandlers', () => {
         expect(result).not.toHaveProperty('warnings');
       });
 
+      describe('import_dashboard saved map probing', () => {
+        const mapFile = {
+          type: 'dashboard', name: 'Maps',
+          widgets: [{ position: { col: 1, row: 1, sizex: 3, sizey: 3 }, config: { name: 'Team', type: 'savedMap', savedMapId: 2, savedMapName: 'SANTA', savedMapGroupName: 'WEE', version: 2 } }],
+        };
+        const other = { id: 201, savedMapName: 'RTT Lab Testing', savedMapGroupName: 'DF_Testing' };
+        const notFound = () => new LogicMonitorApiError('missing', { status: 404, errorCode: 1404, path: '/dashboard/widgets/201' });
+        beforeEach(() => {
+          mockClient.createDashboard.mockResolvedValue({ id: 100 } as any);
+          mockClient.createWidget.mockResolvedValue(other as any);
+          mockClient.updateDashboard.mockResolvedValue({} as any);
+        });
+
+        it('re-points the widget at the map that matches and says which id', async () => {
+          mockClient.updateWidget
+            .mockResolvedValueOnce({ id: 201, savedMapName: 'test', savedMapGroupName: 'Ungrouped' } as any) // id 1 (id 2 is skipped)
+            .mockResolvedValueOnce({ id: 201, savedMapName: 'SANTA', savedMapGroupName: 'WEE' } as any); // id 3
+          const result: any = await handlers.handleToolCall('import_dashboard', { dashboard: mapFile, groupId: 1 });
+          expect(mockClient.updateWidget.mock.calls.map((c: any) => c[1].savedMapId)).toEqual([1, 3]);
+          expect(result).not.toHaveProperty('warnings');
+          expect(result.savedMaps[0]).toMatch(/re-pointed at saved map id 3.*"SANTA".*"WEE".*2 id\(s\)/);
+        });
+
+        it('stops after a run of missing ids, restores the original id and warns with the count', async () => {
+          mockClient.updateWidget.mockRejectedValue(notFound());
+          mockClient.updateWidget.mockResolvedValueOnce({ id: 201, savedMapName: 'test', savedMapGroupName: 'Ungrouped' } as any);
+          const result: any = await handlers.handleToolCall('import_dashboard', { dashboard: mapFile, groupId: 1 });
+          // id 1 answers, ids 3..12 are 404 (10 in a row), then the original id 2 is restored
+          expect(mockClient.updateWidget).toHaveBeenCalledTimes(12);
+          expect(mockClient.updateWidget).toHaveBeenLastCalledWith(201, { savedMapId: 2 });
+          expect(result.warnings[0]).toMatch(/after trying 11 id\(s\).*10 missing ids in a row.*left as LogicMonitor made it/);
+        });
+
+        it('stops at the probe cap when every id answers with another map', async () => {
+          mockClient.updateWidget.mockResolvedValue({ id: 201, savedMapName: 'x', savedMapGroupName: 'y' } as any);
+          const result: any = await handlers.handleToolCall('import_dashboard', { dashboard: mapFile, groupId: 1 });
+          expect(result.warnings[0]).toMatch(/after trying 50 id\(s\).*the probe cap/);
+        });
+
+        it('makes no extra calls when the map already matches', async () => {
+          mockClient.createWidget.mockResolvedValue({ id: 201, savedMapName: 'SANTA', savedMapGroupName: 'WEE' } as any);
+          await handlers.handleToolCall('import_dashboard', { dashboard: mapFile, groupId: 1 });
+          expect(mockClient.updateWidget).not.toHaveBeenCalled();
+        });
+
+        it('uses the first id when two maps share the name and group', async () => {
+          mockClient.updateWidget.mockResolvedValue({ id: 201, savedMapName: 'SANTA', savedMapGroupName: 'WEE' } as any);
+          const result: any = await handlers.handleToolCall('import_dashboard', { dashboard: mapFile, groupId: 1 });
+          expect(mockClient.updateWidget).toHaveBeenCalledTimes(1);
+          expect(result.savedMaps[0]).toMatch(/saved map id 1.*first id found was used/);
+        });
+      });
+
       it('import_dashboard treats a widget that is not on the dashboard afterwards as a failure and rolls back', async () => {
         mockClient.createDashboard.mockResolvedValue({ id: 100 } as any);
         mockClient.createWidget.mockResolvedValueOnce({ id: 201 } as any).mockResolvedValueOnce({ id: 202 } as any);
