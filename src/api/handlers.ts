@@ -152,7 +152,7 @@ const DEFAULT_DEVICE_PROPERTY_FIELDS = [
 ];
 
 const DEFAULT_API_TOKEN_FIELDS = [
-  'adminId', 'adminName', 'accessId', 'note',
+  'id', 'adminId', 'adminName', 'accessId', 'note', 'type',
   'status', 'lastUsedOn',
 ];
 
@@ -3033,13 +3033,36 @@ export class LogicMonitorHandlers {
 
         // API Tokens
         case 'list_api_tokens': {
-          const result = await this.client.listApiTokens(args.userId, {
+          if (args.type !== undefined && args.type !== 'LMv1' && args.type !== 'Bearer') {
+            throw new InvalidArgumentError('type must be "LMv1" or "Bearer"');
+          }
+          const listParams = {
             size: args.size,
             offset: args.offset,
             filter: args.filter,
             fields: args.fields,
             autoPaginate: args.autoPaginate,
-          });
+          };
+          let result: any;
+          if (args.type !== undefined) {
+            result = await this.client.listApiTokens(args.userId, { ...listParams, type: args.type });
+          } else {
+            // LogicMonitor lists one token type per call (LMv1 by default), so ask for both and merge.
+            const [lmv1, bearer] = await Promise.all([
+              this.client.listApiTokens(args.userId, { ...listParams, type: 'LMv1' }),
+              this.client.listApiTokens(args.userId, { ...listParams, type: 'Bearer' }),
+            ]);
+            const seen = new Set<any>();
+            const items: any[] = [];
+            for (const [kind, page] of [['lmv1', lmv1], ['bearer', bearer]] as const) {
+              for (const token of page.items ?? []) {
+                if (token.id !== undefined && seen.has(token.id)) continue;
+                seen.add(token.id);
+                items.push({ type: kind, ...token });
+              }
+            }
+            result = { ...lmv1, total: items.length, items };
+          }
 
           if (args.fields) {
             return result;
@@ -3052,6 +3075,44 @@ export class LogicMonitorHandlers {
             ),
           };
         }
+
+        case 'create_api_token': {
+          const data: Record<string, any> = {};
+          if (args.note !== undefined) data.note = args.note;
+          if (args.type !== undefined) {
+            if (args.type !== 'LMv1' && args.type !== 'Bearer') {
+              throw new InvalidArgumentError('type must be "LMv1" or "Bearer"');
+            }
+            return await this.client.createApiToken(args.userId, data, args.type);
+          }
+          return await this.client.createApiToken(args.userId, data);
+        }
+
+        case 'update_api_token': {
+          const data: Record<string, any> = {};
+          if (args.note !== undefined) data.note = args.note;
+          if (args.status !== undefined) {
+            if (args.status !== 'active' && args.status !== 'suspended') {
+              throw new InvalidArgumentError('status must be "active" or "suspended"');
+            }
+            data.status = args.status === 'active' ? 2 : 1;
+          }
+          if (Object.keys(data).length === 0) {
+            throw new InvalidArgumentError('update_api_token needs a note or a status to change');
+          }
+          return await this.client.updateApiToken(args.userId, args.tokenId, data);
+        }
+
+        case 'delete_api_token':
+          if (!isTrue(args.confirm)) {
+            throw new MCPError(
+              `delete_api_token refused: token ${args.tokenId} of user ${args.userId} was not deleted because "confirm":true was not passed. Deleting a token is permanent, and deleting the one this MCP server uses locks it out.`,
+              ErrorCodes.INVALID_PARAMETERS,
+              { userId: args.userId, tokenId: args.tokenId },
+              ['Read the tokens with list_api_tokens to check it is the right one', 'To only cut access for now, use update_api_token with status:"suspended"', 'Pass confirm:true only when the user explicitly asked for this deletion'],
+            );
+          }
+          return await this.client.deleteApiToken(args.userId, args.tokenId);
 
         // SDTs
         case 'list_sdts': {

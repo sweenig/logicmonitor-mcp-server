@@ -7,6 +7,12 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.39] - 2026-12-15
+
+### Added
+
+- `create_api_token` (LMv1 or Bearer via `type`), `update_api_token` and `delete_api_token` manage a user's API tokens. The secret `accessKey` is returned only by `create_api_token`, once (the tool description tells the assistant to hand it over and not keep it, and `accessKey` is redacted in logs). `list_api_tokens` now lists both LMv1 and Bearer tokens (LogicMonitor lists one type per call) with `id` and `type` in the default fields, and takes an optional `type`. `update_api_token` changes the note or sets status active/suspended. `delete_api_token` needs `confirm:true`; the descriptions warn that deleting or suspending the token the MCP server itself uses locks it out.
+
 ## [v2.38] - 2026-12-15
 
 ### Added

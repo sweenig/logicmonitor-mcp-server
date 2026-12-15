@@ -1382,19 +1382,37 @@ export class LogicMonitorClient {
 
   // API Tokens
   async listApiTokens(userId: number, params?: {
+    type?: string;
     size?: number;
     offset?: number;
     filter?: string;
     fields?: string;
     autoPaginate?: boolean;
   }) {
-    const { autoPaginate = false, ...otherParams } = params || {};
-    const cleanedParams = this.cleanParams(otherParams);
+    const { autoPaginate = false, type, ...otherParams } = params || {};
+    // LogicMonitor lists LMv1 tokens when no type is given and only accepts "bearer" or "agentic" as a type.
+    const cleanedParams = this.cleanParams({
+      ...otherParams,
+      type: type && type.toLowerCase() !== 'lmv1' ? type.toLowerCase() : undefined,
+    });
 
     if (autoPaginate) {
       return this.paginateAll<any>(`/setting/admins/${userId}/apitokens`, cleanedParams);
     }
     return this.request<LMListResponse<any>>('GET', `/setting/admins/${userId}/apitokens`, undefined, cleanedParams);
+  }
+
+  /** type ("LMv1" or "Bearer") is a query parameter of this endpoint; LogicMonitor ignores it in the body. */
+  async createApiToken(userId: number, data: Record<string, any>, type?: string) {
+    return this.request<LMResponse<any>>('POST', `/setting/admins/${userId}/apitokens`, data, type ? { type } : undefined);
+  }
+
+  async updateApiToken(userId: number, tokenId: number, data: Record<string, any>) {
+    return this.request<LMResponse<any>>('PATCH', `/setting/admins/${userId}/apitokens/${tokenId}`, data);
+  }
+
+  async deleteApiToken(userId: number, tokenId: number) {
+    return this.request<LMResponse<any>>('DELETE', `/setting/admins/${userId}/apitokens/${tokenId}`);
   }
 
   // SDT (Scheduled Down Time)
