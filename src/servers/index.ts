@@ -301,6 +301,7 @@ if (TRANSPORT === 'stdio') {
       'password', 'passwd', 'pwd',
       'secret', 'client_secret', 'clientsecret', 'session_secret', 'sessionsecret',
       'api_key', 'apikey', 'api_secret', 'apisecret',
+      'access_key', 'accesskey',
       'private_key', 'privatekey', 'public_key', 'publickey',
       // Credentials
       'credential', 'credentials',

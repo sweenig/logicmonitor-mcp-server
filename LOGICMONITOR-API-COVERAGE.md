@@ -112,7 +112,7 @@
 - ✅ Escalation Chains (List, Get, Create, Update, Delete)
 - ✅ Recipients & Recipient Groups (full CRUD)
 
-**Tools:** `list_users`, `get_user`, `create_user`, `update_user`, `delete_user`, `list_roles`, `get_role`, `create_role`, `update_role`, `delete_role`, `list_api_tokens`, `list_access_groups`, `get_access_group`, `create_access_group`, `update_access_group`, `delete_access_group`, `list_escalation_chains`, `get_escalation_chain`, `create_escalation_chain`, `update_escalation_chain`, `delete_escalation_chain`, `list_recipients`, `get_recipient`, `create_recipient`, `update_recipient`, `delete_recipient`, `list_recipient_groups`, `get_recipient_group`, `create_recipient_group`, `update_recipient_group`, `delete_recipient_group`
+**Tools:** `list_users`, `get_user`, `create_user`, `update_user`, `delete_user`, `list_roles`, `get_role`, `create_role`, `update_role`, `delete_role`, `list_api_tokens`, `create_api_token`, `update_api_token`, `delete_api_token`, `list_access_groups`, `get_access_group`, `create_access_group`, `update_access_group`, `delete_access_group`, `list_escalation_chains`, `get_escalation_chain`, `create_escalation_chain`, `update_escalation_chain`, `delete_escalation_chain`, `list_recipients`, `get_recipient`, `create_recipient`, `update_recipient`, `delete_recipient`, `list_recipient_groups`, `get_recipient_group`, `create_recipient_group`, `update_recipient_group`, `delete_recipient_group`
 
 ---
 

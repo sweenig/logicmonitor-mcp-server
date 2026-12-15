@@ -4305,7 +4305,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
   {
     name: 'list_api_tokens',
     description: 'List API tokens for a specific user in LogicMonitor (LM) monitoring. ' +
-      '\n\n**Returns:** Array of API tokens for specified user with: id, note (description), created date, last used date, status (active/inactive), access ID, roles inherited from user. ' +
+      '\n\n**Returns:** Array of API tokens (both LMv1 and Bearer unless type is given) for specified user with: id (use it as tokenId in "update\\_api\\_token" and "delete\\_api\\_token"), type, note (description), created date, last used date, status (active/inactive), access ID, roles inherited from user. ' +
       '\n\n**What are API tokens:** Authentication credentials for LogicMonitor REST API. Alternative to username/password for programmatic access. Each token inherits permissions from its user. ' +
       '\n\n**When to use:** ' +
       '\n- Audit API access per user' +
@@ -4347,12 +4347,86 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
           type: 'number',
           description: 'The user ID',
         },
+        type: {
+          type: 'string',
+          enum: ['LMv1', 'Bearer'],
+          description: 'Only tokens of this type. Omit to list both types (LogicMonitor itself lists one type per call)',
+        },
         ...paginationSchema,
         ...filterSchema,
         ...fieldsSchema,
       },
       additionalProperties: false,
       required: ['userId'],
+    },
+  },
+
+  {
+    name: 'create_api_token',
+    description: 'Create an API token for a user in LogicMonitor (LM) monitoring. ' +
+      '\n\n**Required:** userId (from "list\\_users"). **Optional:** note (what the token is for, e.g. "Terraform automation"), type ("LMv1" or "Bearer"; omit it to let LogicMonitor choose, which is LMv1). LMv1 tokens come as an accessId plus an accessKey that the client uses to sign each request; a Bearer token is a single secret sent in an Authorization header (this MCP server itself uses a Bearer token). Pick the type the integration needs; ask the user if it is unclear. ' +
+      '\n\n**Returns:** the new token with its id, accessId and accessKey. **The accessKey (the secret) is returned in this result only, once; LogicMonitor never shows it again.** Hand it to the user right away so they can store it in their secret manager. Do NOT store it, write it to a file, put it in memory or repeat it in later messages, and do not pass it to other tools. It is redacted in the server logs. ' +
+      '\n\n**Permissions:** the token inherits the roles of its user. Create tokens for a dedicated, least-privilege user, not an administrator, unless the user asked for that. ' +
+      '\n\n**Related tools:** "list\\_api\\_tokens", "update\\_api\\_token", "delete\\_api\\_token", "list\\_users".',
+    annotations: {
+      title: 'Create API token',
+      readOnlyHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        userId: { type: 'number', description: 'The ID of the user the token belongs to' },
+        note: { type: 'string', description: 'Description of what the token is for' },
+        type: { type: 'string', enum: ['LMv1', 'Bearer'], description: 'Token type. Omit to use LogicMonitor\'s default (LMv1)' },
+      },
+      additionalProperties: false,
+      required: ['userId'],
+    },
+  },
+  {
+    name: 'update_api_token',
+    description: 'Change the note of an API token, or enable or disable it, in LogicMonitor (LM) monitoring; only the fields you send change. ' +
+      '\n\n**Required:** userId and tokenId (the "id" from "list\\_api\\_tokens"), plus at least one of note or status. ' +
+      '\n\n**status:** "active" or "suspended". A suspended token stops authenticating immediately and can be switched back on later, so prefer it to deleting when the user only wants to cut access for now. **Warning:** suspending the token this MCP server itself authenticates with locks the server out until the token is re-enabled in the portal. ' +
+      '\n\n**Returns:** the updated token (the secret key is never returned here). Read it back with "list\\_api\\_tokens". ' +
+      '\n\n**Related tools:** "list\\_api\\_tokens", "create\\_api\\_token", "delete\\_api\\_token".',
+    annotations: {
+      title: 'Update API token',
+      readOnlyHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        userId: { type: 'number', description: 'The ID of the user the token belongs to' },
+        tokenId: { type: 'number', description: 'The ID of the token (from list_api_tokens)' },
+        note: { type: 'string', description: 'New description' },
+        status: { type: 'string', enum: ['active', 'suspended'], description: 'Enable ("active") or disable ("suspended") the token' },
+      },
+      additionalProperties: false,
+      required: ['userId', 'tokenId'],
+    },
+  },
+  {
+    name: 'delete_api_token',
+    description: 'Delete an API token from LogicMonitor (LM) monitoring. ' +
+      '\n\n**⚠️ WARNING:** permanent; anything using the token stops working at once and the token cannot be restored. **If this is the token the MCP server itself authenticates with, deleting it locks the server out** and it can only be fixed in the portal. To only cut access for now, use "update\\_api\\_token" with status:"suspended" instead. ' +
+      '\n\n**Required:** userId, tokenId (from "list\\_api\\_tokens") and "confirm":true. Without confirm the tool refuses and changes nothing; pass it only when the user has explicitly asked for this token to be deleted. ' +
+      '\n\n**Before deleting:** read the tokens with "list\\_api\\_tokens" and check the id, note and lastUsedOn are the intended ones (a recently used token is probably in use). ' +
+      '\n\n**Related tools:** "list\\_api\\_tokens", "update\\_api\\_token".',
+    annotations: {
+      title: 'Delete API token',
+      readOnlyHint: false,
+      destructiveHint: true,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        userId: { type: 'number', description: 'The ID of the user the token belongs to' },
+        tokenId: { type: 'number', description: 'The ID of the token to delete' },
+        confirm: { type: 'boolean', description: 'Must be true: confirms the user explicitly asked for this deletion' },
+      },
+      additionalProperties: false,
+      required: ['userId', 'tokenId', 'confirm'],
     },
   },
 

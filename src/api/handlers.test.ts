@@ -113,6 +113,9 @@ describe('LogicMonitorHandlers', () => {
       listRoles: jest.fn(),
       getRole: jest.fn(),
       listApiTokens: jest.fn(),
+      createApiToken: jest.fn(),
+      updateApiToken: jest.fn(),
+      deleteApiToken: jest.fn(),
       listSDTs: jest.fn(),
       getSDT: jest.fn(),
       createDeviceSDT: jest.fn(),
@@ -4859,6 +4862,42 @@ describe('LogicMonitorHandlers', () => {
       expect(mockClient.updateUser).toHaveBeenCalledTimes(2);
     });
 
+    it('should create an API token and return the secret key from the create result', async () => {
+      mockClient.createApiToken.mockResolvedValue({ id: 7, accessId: 'abc', accessKey: 'secret' } as any);
+
+      const result: any = await handlers.handleToolCall('create_api_token', { userId: 4, note: 'Terraform' });
+
+      expect(mockClient.createApiToken).toHaveBeenCalledWith(4, { note: 'Terraform' });
+      expect(result.accessKey).toBe('secret');
+
+      await handlers.handleToolCall('create_api_token', { userId: 4, type: 'Bearer' });
+      expect(mockClient.createApiToken).toHaveBeenLastCalledWith(4, {}, 'Bearer');
+      await expect(handlers.handleToolCall('create_api_token', { userId: 4, type: 'basic' })).rejects.toThrow('type');
+    });
+
+    it('should map update_api_token status to the API value and require a change', async () => {
+      mockClient.updateApiToken.mockResolvedValue({ id: 7 } as any);
+
+      await handlers.handleToolCall('update_api_token', { userId: 4, tokenId: 7, status: 'suspended' });
+      expect(mockClient.updateApiToken).toHaveBeenCalledWith(4, 7, { status: 1 });
+      await handlers.handleToolCall('update_api_token', { userId: 4, tokenId: 7, status: 'active', note: 'n' });
+      expect(mockClient.updateApiToken).toHaveBeenLastCalledWith(4, 7, { note: 'n', status: 2 });
+
+      await expect(handlers.handleToolCall('update_api_token', { userId: 4, tokenId: 7 })).rejects.toThrow('note or a status');
+      await expect(handlers.handleToolCall('update_api_token', { userId: 4, tokenId: 7, status: 'off' })).rejects.toThrow('status');
+    });
+
+    it('should refuse to delete an API token without confirm and delete with it', async () => {
+      mockClient.deleteApiToken.mockResolvedValue({} as any);
+
+      await expect(handlers.handleToolCall('delete_api_token', { userId: 4, tokenId: 7 })).rejects.toThrow('confirm');
+      await expect(handlers.handleToolCall('delete_api_token', { userId: 4, tokenId: 7, confirm: 'false' })).rejects.toThrow('confirm');
+      expect(mockClient.deleteApiToken).not.toHaveBeenCalled();
+
+      await handlers.handleToolCall('delete_api_token', { userId: 4, tokenId: 7, confirm: 'true' });
+      expect(mockClient.deleteApiToken).toHaveBeenCalledWith(4, 7);
+    });
+
     it('should refuse to delete a user without confirm and delete with it', async () => {
       mockClient.deleteUser.mockResolvedValue({} as any);
 
@@ -4958,15 +4997,22 @@ describe('LogicMonitorHandlers', () => {
   });
 
   describe('API Tokens', () => {
-    it('should list api tokens', async () => {
-      const mockResponse = { items: [{ adminId: 1, accessId: 'abc123' }], total: 1 };
-      mockClient.listApiTokens.mockResolvedValue(mockResponse);
+    it('should list api tokens of both types unless a type is given', async () => {
+      mockClient.listApiTokens.mockImplementation((async (_userId: number, params: any) => (
+        params.type === 'Bearer'
+          ? { items: [{ id: 2, adminId: 1, accessId: 'bbb', type: 'bearer' }], total: 1 }
+          : { items: [{ id: 1, adminId: 1, accessId: 'aaa' }], total: 1 }
+      )) as any);
 
-      const result = await handlers.handleToolCall('list_api_tokens', {
-        userId: 1,
-      });
+      const both: any = await handlers.handleToolCall('list_api_tokens', { userId: 1 });
+      expect(both.items.map((t: any) => [t.id, t.type])).toEqual([[1, 'lmv1'], [2, 'bearer']]);
+      expect(both.total).toBe(2);
 
-      expect(result.items).toHaveLength(1);
+      const one: any = await handlers.handleToolCall('list_api_tokens', { userId: 1, type: 'Bearer' });
+      expect(mockClient.listApiTokens).toHaveBeenLastCalledWith(1, expect.objectContaining({ type: 'Bearer' }));
+      expect(one.items).toHaveLength(1);
+
+      await expect(handlers.handleToolCall('list_api_tokens', { userId: 1, type: 'x' })).rejects.toThrow('type');
     });
   });
 

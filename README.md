@@ -713,6 +713,9 @@ The server provides 158 tools for comprehensive LogicMonitor operations. Tools a
 - `list_access_groups` - List access groups
 - `get_access_group` - Get access group details
 - `list_api_tokens` - List API tokens for user
+- `create_api_token` - Create an LMv1 or Bearer API token (the secret is shown once, in the result)
+- `update_api_token` - Change a token's note or enable/disable it
+- `delete_api_token` - Delete a token (needs `confirm:true`)
 
 **Write Operations:**
 - `create_access_group` - Create access group
