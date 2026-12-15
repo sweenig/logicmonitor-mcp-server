@@ -8,7 +8,7 @@ import path from 'path';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { LogicMonitorHandlers, looksLikePermissionDenial, looksLikeValidationMessage } from './handlers.js';
 import { LogicMonitorClient } from './client.js';
-import { LogicMonitorApiError } from '../utils/core/lm-error.js';
+import { LogicMonitorApiError, UnreadableResponseError } from '../utils/core/lm-error.js';
 import { MCPError } from '../utils/core/error-handler.js';
 
 // Mock the client
@@ -3461,6 +3461,27 @@ describe('LogicMonitorHandlers', () => {
           expect(mockClient.updateWidget.mock.calls[0][1].content).toBe(body.replace('"&": "&"', '"&": "&amp;"'));
           expect(result.contentEdits).toEqual({ replacements: 1 });
           expect(result.content).toMatch(/characters/);
+        });
+
+        it('reports the save when LogicMonitor saved it but sent a cut-off response', async () => {
+          mockClient.getWidget.mockImplementation(async (_id: any, opts: any) => (
+            opts?.fields === 'type,content'
+              ? { type: 'text', content: body }
+              : { id: 5, type: 'text', content: body.replace('var m', 'let m') }) as any);
+          mockClient.updateWidget.mockRejectedValue(new UnreadableResponseError('cut off', true));
+          const result: any = await handlers.handleToolCall('update_widget', {
+            widgetId: 5, contentEdits: [{ find: 'var m', replace: 'let m' }],
+          });
+          expect(result.id).toBe(5);
+          expect(result.contentEdits).toEqual({ replacements: 1 });
+        });
+
+        it('keeps the error when the read-back content is not what was sent', async () => {
+          mockClient.getWidget.mockImplementation(async () => ({ id: 5, type: 'text', content: body }) as any);
+          mockClient.updateWidget.mockRejectedValue(new UnreadableResponseError('cut off', true));
+          await expect(handlers.handleToolCall('update_widget', {
+            widgetId: 5, contentEdits: [{ find: 'var m', replace: 'let m' }],
+          })).rejects.toThrow(/cut off/);
         });
 
         it('returns the content with returnFull', async () => {
