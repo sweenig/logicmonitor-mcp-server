@@ -6,7 +6,7 @@
 
 import { LogicMonitorClient } from './client.js';
 import { batchProcessor, smartBatchProcessor as _smartBatchProcessor } from '../utils/helpers/batch-processor.js';
-import { isTrue, parseJsonArray, parseJsonObject } from '../utils/helpers/coerce.js';
+import { isTrue, parseJsonArray, parseJsonObject, toNumberIfNumeric } from '../utils/helpers/coerce.js';
 import { chooseCollectorVersion, chooseInstallerPlatform, buildInstallerUrl, buildInstallerCommand, versionLabel } from '../utils/helpers/collector-installer.js';
 import { applyColumnChanges, applyTableColumnChanges, ColumnChange, defaultAlertColumns, gaugeDataSeriesError, gaugeThresholdsError, TableColumnChange } from '../utils/helpers/widget-columns.js';
 import { isAcceptedTopX, topXErrorMessage } from '../utils/helpers/widget-top-x.js';
@@ -86,6 +86,14 @@ const DEFAULT_WEBSITE_FIELDS = [
   'id', 'name', 'description', 'type', 'schema', 'domain', 'host', 'isInternal', 'groupId',
   'pollingInterval', 'status', 'stopMonitoring', 'overallAlertLevel',
 ];
+
+/** A user result without the password (in case the API ever echoes it) and with roles reduced to id and name; get_user has the full objects. */
+function userResult(result: any): any {
+  if (!result || typeof result !== 'object') return result;
+  const { password: _password, ...rest } = result;
+  if ('roles' in rest) rest.roles = compactRoles(rest.roles);
+  return rest;
+}
 
 const DEFAULT_USER_FIELDS = [
   'id', 'username', 'email', 'firstName', 'lastName', 'roles',
@@ -949,6 +957,76 @@ export class LogicMonitorHandlers {
    * datapoints sent with an id leave out (see fillDatapointsFromSaved). If the saved datapoints cannot
    * be read the update is refused as well, because nothing can then be checked.
    */
+  /** The user fields a tool call sets, in the shape the API takes (roles as {id} or {name} objects, string booleans coerced). */
+  private buildUserBody(args: Record<string, any>): Record<string, any> {
+    const data: Record<string, any> = {};
+    for (const key of ['username', 'email', 'firstName', 'lastName', 'password', 'status', 'phone', 'smsEmail', 'timezone', 'note']) {
+      if (args[key] !== undefined) data[key] = args[key];
+    }
+    if (args.forcePasswordChange !== undefined) data.forcePasswordChange = isTrue(args.forcePasswordChange);
+    if (data.status !== undefined && data.status !== 'active' && data.status !== 'suspended') {
+      throw new InvalidArgumentError('status must be "active" or "suspended"');
+    }
+    if (args.roles !== undefined) {
+      const roles = parseJsonArray(args.roles);
+      if (!Array.isArray(roles) || roles.length === 0) {
+        throw new InvalidArgumentError('roles must be a non-empty array of role ids or names (see list_roles)');
+      }
+      data.roles = roles.map((role: any) => {
+        const asNumber = toNumberIfNumeric(role);
+        if (typeof asNumber === 'number') return { id: asNumber };
+        if (typeof role === 'string') return { name: role };
+        return role;
+      });
+    }
+    if (args.viewPermission !== undefined) {
+      const view = parseJsonObject(args.viewPermission);
+      if (!view || typeof view !== 'object' || Array.isArray(view)) {
+        throw new InvalidArgumentError('viewPermission must be an object of booleans per area, e.g. {"Dashboards":true,"Settings":false} (see get_user)');
+      }
+      data.viewPermission = view;
+    }
+    if (args.userGroups !== undefined) {
+      const groups = parseJsonArray(args.userGroups);
+      if (!Array.isArray(groups)) throw new InvalidArgumentError('userGroups must be an array of access group names');
+      data.userGroups = groups;
+    }
+    return data;
+  }
+
+  /**
+   * Refuses (before anything is sent) a user update that would take administrator rights away: a new role
+   * list without "administrator" for a user who has it, or suspending such a user. confirm:true skips this.
+   */
+  private async refuseAdminRemoval(userId: number, data: Record<string, any>): Promise<void> {
+    let current: any;
+    try {
+      current = await this.client.getUser(userId, { fields: 'id,username,roles,status' });
+    } catch (error) {
+      throw new MCPError(
+        `Could not read user ${userId} to check that this update keeps its administrator rights: ${error instanceof Error ? error.message : String(error)}`,
+        ErrorCodes.INVALID_PARAMETERS,
+        { userId },
+        ['Retry; the update is refused rather than risk removing admin rights', 'Pass confirm:true only if the user explicitly asked to remove admin rights'],
+      );
+    }
+    const isAdmin = (roles: any): boolean =>
+      Array.isArray(roles) && roles.some((r: any) => String(r?.name ?? '').toLowerCase() === 'administrator');
+    if (!isAdmin(current?.roles)) return;
+    const adminRoleId = current.roles.find((r: any) => String(r?.name ?? '').toLowerCase() === 'administrator')?.id;
+    const keepsAdmin = data.roles === undefined
+      || data.roles.some((r: any) => (r?.id !== undefined && r.id === adminRoleId) || String(r?.name ?? '').toLowerCase() === 'administrator');
+    const suspends = data.status === 'suspended' && current.status !== 'suspended';
+    if (!keepsAdmin || suspends) {
+      throw new MCPError(
+        `update_user refused: ${current.username ?? `user ${userId}`} is an administrator and this update would ${keepsAdmin ? 'suspend' : 'remove the administrator role from'} them. Nothing was changed.`,
+        ErrorCodes.INVALID_PARAMETERS,
+        { userId },
+        ['Pass confirm:true only when the user explicitly asked to remove or suspend this administrator'],
+      );
+    }
+  }
+
   /** The DataSource's collection interval in seconds, or undefined when it cannot be read. */
   private async readCollectInterval(dataSourceId: number): Promise<number | undefined> {
     try {
@@ -2783,6 +2861,34 @@ export class LogicMonitorHandlers {
           return await this.client.getUser(args.userId, {
             fields: args.fields,
           });
+
+        case 'create_user': {
+          const data = this.buildUserBody(args);
+          if (data.status === undefined) data.status = 'active';
+          return userResult(await this.client.createUser(data));
+        }
+
+        case 'update_user': {
+          const data = this.buildUserBody(args);
+          if (Object.keys(data).length === 0) {
+            throw new InvalidArgumentError('update_user needs at least one field to change besides userId');
+          }
+          if ((data.roles !== undefined || data.status === 'suspended') && !isTrue(args.confirm)) {
+            await this.refuseAdminRemoval(args.userId, data);
+          }
+          return userResult(await this.client.updateUser(args.userId, data));
+        }
+
+        case 'delete_user':
+          if (!isTrue(args.confirm)) {
+            throw new MCPError(
+              `delete_user refused: user ${args.userId} was not deleted because "confirm":true was not passed. Deleting a user is permanent.`,
+              ErrorCodes.INVALID_PARAMETERS,
+              { userId: args.userId },
+              ['Read the user with get_user to check it is the right one', 'To only revoke access, use update_user with status:"suspended"', 'Pass confirm:true only when the user explicitly asked for this deletion'],
+            );
+          }
+          return await this.client.deleteUser(args.userId);
 
         // Roles
         case 'list_roles': {
