@@ -5288,7 +5288,25 @@ describe('LogicMonitorHandlers', () => {
       expect(result.eriCheck.unregisteredEnds).toEqual(['c']);
       expect(mockClient.listResources).toHaveBeenCalledWith(expect.objectContaining({ filter: 'autoProperties.name:predef.externalresourceid' }));
       expect(result.eriCheck.lookedAt).toContain('the 3 resource(s) that have it');
-      expect(result.eriCheck.lookedAt).toContain('Active Discovery gave to instances');
+      expect(result.eriCheck.lookedAt).toContain('Instances of other resources were not checked');
+    });
+
+    it('with checkEris also counts the ERIs on the tested resource\'s own instances', async () => {
+      mockClient.listResources.mockResolvedValue({
+        items: [{ id: 1, autoProperties: [{ name: 'predef.externalresourceid', value: 'a' }] }],
+      } as any);
+      mockClient.listDeviceDataSources.mockResolvedValue({ items: [{ id: 50, instanceNumber: 2 }, { id: 51, instanceNumber: 0 }] } as any);
+      mockClient.listDeviceDataSourceInstances.mockResolvedValue({
+        items: [
+          { id: 1, autoProperties: [{ name: 'predef.externalResourceID', value: 'b' }] },
+          { id: 2, autoProperties: [{ name: 'predef.externalResourceID', value: 'c' }] },
+        ],
+      } as any);
+      const result: any = await handlers.handleToolCall('test_topologysource', { topologySourceId: 7, deviceId: 9, checkEris: 'true' });
+      expect(result.eriCheck.unregisteredEnds).toEqual([]);
+      expect(mockClient.listDeviceDataSourceInstances).toHaveBeenCalledTimes(1);
+      expect(mockClient.listDeviceDataSourceInstances).toHaveBeenCalledWith(9, 50, expect.anything());
+      expect(result.eriCheck.lookedAt).toContain('2 instance(s) in 1 DataSource(s) of resource 9');
     });
   });
 

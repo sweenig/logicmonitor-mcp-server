@@ -7,6 +7,12 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.36] - 2026-12-15
+
+### Changed
+
+- `test_topologysource` with `checkEris: true` also compares the edge ends with the `predef.externalResourceID` that Active Discovery gave to the instances of the tested resource's own DataSources, so a script that maps those instances no longer lists them as unregistered. `eriCheck.lookedAt` reports how many instances were read; instances of other resources are still not checked.
+
 ## [v2.35] - 2026-12-15
 
 ### Changed
