@@ -1327,6 +1327,21 @@ export class LogicMonitorHandlers {
         );
       }
 
+      // Tools with alternative modes (single id or a batch array) require nothing in the schema, so a
+      // guessed ID name ("id" for "deviceId") would pass the check above and build a path ending in
+      // "undefined". Reject unrecognized ID-like arguments and name the parameters the tool accepts.
+      const unknownIds = findUnknownArguments(tool, args).filter(key => /^id$|Ids?$/i.test(key));
+      if (unknownIds.length) {
+        const idParams = acceptedParameterNames(tool).filter(n => /^id$|Ids?$/i.test(n));
+        throw new MCPError(
+          `Unrecognized argument${unknownIds.length > 1 ? 's' : ''} for ${name}: ${unknownIds.join(', ')}`
+            + (idParams.length ? ` - did you mean ${idParams.map(n => `"${n}"`).join(' or ')}?` : ''),
+          ErrorCodes.INVALID_PARAMETERS,
+          { toolName: name, unrecognized: unknownIds },
+          [`Accepted parameters for ${name}: ${acceptedParameterNames(tool).join(', ')}`],
+        );
+      }
+
       switch (name) {
         // Resource Management
         case 'list_resources': {
@@ -1418,7 +1433,15 @@ export class LogicMonitorHandlers {
             };
           }
 
-          // Single mode
+          // Single mode: LogicMonitor answers a missing collector with "Collector(id=0) does not exist"
+          if (args.preferredCollectorId === undefined || args.preferredCollectorId === null || args.preferredCollectorId === '') {
+            throw new MCPError(
+              'Missing required argument for create_resource: preferredCollectorId (the collector that will monitor the resource)',
+              ErrorCodes.MISSING_REQUIRED_FIELD,
+              { toolName: name, missing: ['preferredCollectorId'] },
+              ['Find a collector ID with "list_collectors", then send it as preferredCollectorId'],
+            );
+          }
           const device: any = {
             displayName: args.displayName,
             name: args.name,

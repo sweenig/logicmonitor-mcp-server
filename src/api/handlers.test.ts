@@ -2345,6 +2345,18 @@ describe('LogicMonitorHandlers', () => {
     });
 
     describe('missing required argument errors', () => {
+      it('rejects a guessed "id" on delete_resource with a did-you-mean hint instead of an undefined path', async () => {
+        await expect(handlers.handleToolCall('delete_resource', { id: 11025 }))
+          .rejects.toThrow(/Unrecognized argument for delete_resource: id - did you mean "deviceId" or "deviceIds"\?/);
+        expect(mockClient.deleteDevice).not.toHaveBeenCalled();
+      });
+
+      it('create_resource without preferredCollectorId names the argument', async () => {
+        await expect(handlers.handleToolCall('create_resource', { displayName: 'a', name: '1.2.3.4' }))
+          .rejects.toThrow(/Missing required argument for create_resource: preferredCollectorId/);
+        expect(mockClient.createDevice).not.toHaveBeenCalled();
+      });
+
       it('accepts a bare "id" for a tool with a single required *Id parameter', async () => {
         mockClient.getDataSource.mockResolvedValue({ id: 5, name: 'DS', dataPoints: [] } as any);
         await handlers.handleToolCall('get_datasource', { id: 5 });
