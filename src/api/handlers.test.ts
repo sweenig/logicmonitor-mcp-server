@@ -6017,6 +6017,36 @@ describe('LogicMonitorHandlers', () => {
       });
     });
 
+    it('update_resource_datasource coerces string booleans from MCP clients', async () => {
+      mockClient.updateDeviceDataSource.mockResolvedValue({});
+
+      await handlers.handleToolCall('update_resource_datasource', {
+        deviceId: 1,
+        deviceDataSourceId: 2,
+        stopMonitoring: 'true',
+        disableAlerting: 'false',
+      });
+
+      expect(mockClient.updateDeviceDataSource).toHaveBeenCalledWith(1, 2, {
+        stopMonitoring: true,
+        disableAlerting: false,
+      });
+    });
+
+    it('update_resource_datasource explains a 405 from LogicMonitor', async () => {
+      mockClient.updateDeviceDataSource.mockRejectedValue(new LogicMonitorApiError('LogicMonitor API Error: 405', {
+        status: 405, errorCode: 1400, errorMessage: 'HTTP 405 Method Not Allowed', path: '/device/devices/1/devicedatasources/2',
+      }));
+
+      const err: any = await handlers.handleToolCall('update_resource_datasource', {
+        deviceId: 1, deviceDataSourceId: 2, stopMonitoring: true,
+      }).catch((e: any) => e);
+
+      expect(err).toBeInstanceOf(Error);
+      expect(err.message).toMatch(/does not allow changing a resource datasource/);
+      expect(JSON.stringify(err)).toMatch(/create_resource_sdt/);
+    });
+
     it('should handle escalation chains', async () => {
       const mockChain = { id: 1, name: 'test-chain' };
       mockClient.listEscalationChains.mockResolvedValue({ items: [mockChain], total: 1 });

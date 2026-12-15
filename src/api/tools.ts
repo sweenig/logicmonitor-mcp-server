@@ -5616,6 +5616,7 @@ const ALL_LOGICMONITOR_TOOLS: Tool[] = [
       'disableAlerting: true (want graphs to show downtime, but no alerts) ' +
       '\n\n**Datasource not applicable:** ' +
       'stopMonitoring: true (e.g., Windows datasource on Linux server - shouldn\'t be there) ' +
+      '\n\n**Known limit:** LogicMonitor\'s REST API answers PATCH and PUT on a resource datasource with HTTP 405 (checked on haservicestest, December 2026), so this call is expected to fail with an explanation rather than change anything; use "create\\_resource\\_sdt" (type DeviceDataSourceSDT) to silence alerts for a window. If a portal accepts the change, the result shows the new values. ' +
       '\n\n**Workflow:** Use "list\\_resource\\_datasources" to find deviceDataSourceId, then update configuration. ' +
       '\n\n**Related tools:** "list\\_resource\\_datasources" (find datasource), "get\\_resource\\_datasource" (check current config), "list\\_resource\\_instances" (see monitored instances).',
     annotations: {
