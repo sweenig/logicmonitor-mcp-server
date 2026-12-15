@@ -3217,9 +3217,29 @@ export class LogicMonitorHandlers {
 
         case 'update_resource_datasource': {
           const data: any = {};
-          if (args.disableAlerting !== undefined) data.disableAlerting = args.disableAlerting;
-          if (args.stopMonitoring !== undefined) data.stopMonitoring = args.stopMonitoring;
-          return await this.client.updateDeviceDataSource(args.deviceId, args.deviceDataSourceId, data);
+          if (args.disableAlerting !== undefined) data.disableAlerting = isTrue(args.disableAlerting);
+          if (args.stopMonitoring !== undefined) data.stopMonitoring = isTrue(args.stopMonitoring);
+          try {
+            return await this.client.updateDeviceDataSource(args.deviceId, args.deviceDataSourceId, data);
+          } catch (error) {
+            // LogicMonitor answers PATCH and PUT on a device datasource with 405 (checked on haservicestest,
+            // 2026-12-15), whichever field is sent: its REST API v3 does not let a resource's datasource be changed.
+            if (error instanceof LogicMonitorApiError && error.status === 405) {
+              throw createMCPError(
+                new Error('LogicMonitor does not allow changing a resource datasource through its REST API: it answers HTTP 405 Method Not Allowed to PATCH and PUT on /device/devices/{deviceId}/devicedatasources/{id}, for both stopMonitoring and disableAlerting.'),
+                {
+                  operation: 'update_resource_datasource',
+                  code: ErrorCodes.OPERATION_NOT_ALLOWED,
+                  suggestions: [
+                    'To silence alerts on this datasource for a while, use "create_resource_sdt" with type "DeviceDataSourceSDT" and this deviceDataSourceId',
+                    'To stop monitoring it on this one resource, change the DataSource\'s appliesTo so it no longer matches that resource, or use the LogicMonitor portal',
+                    '"get_resource_datasource" shows the current stopMonitoring and disableAlerting values',
+                  ],
+                },
+              );
+            }
+            throw error;
+          }
         }
 
         // EventSources

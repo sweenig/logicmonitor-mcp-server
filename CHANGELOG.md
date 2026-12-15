@@ -7,6 +7,9 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.28] - 2026-12-15
+- `update_resource_datasource` now says why it cannot change a resource datasource instead of returning a bare "HTTP 405 Method Not Allowed": LogicMonitor answers PATCH and PUT on `/device/devices/{id}/devicedatasources/{id}` with 405 for both `stopMonitoring` and `disableAlerting` (checked on haservicestest), so the error names that and points to `create_resource_sdt` (`DeviceDataSourceSDT`) for silencing alerts. The description states the limit. String booleans (`"true"`) from MCP clients are now accepted.
+
 ## [v2.27] - 2026-12-14
 - The `lm://knowledge/dashboards-and-widgets` resource has a worked example of showing instance properties as dynamic table columns: a one-datapoint DataSource whose Active Discovery sets `auto.*` properties, then `update_widget` `tableColumns` (the Alerting Disabled dashboard pattern). It states the quirks: values display lower-cased, property columns come after the datapoint columns, `get_widget_data` returns only datapoint cells, and discovery must have run before a column fills. The `update_widget` description points to it.
 
