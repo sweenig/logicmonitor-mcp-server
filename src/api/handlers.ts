@@ -37,7 +37,7 @@ import { findMissingRequired, findUnknownArguments, acceptedParameterNames, appl
 import { getLogicMonitorTools } from './tools.js';
 import { applyAlertThresholds, withParsedThreshold } from '../utils/helpers/alert-thresholds.js';
 import { describeAlertIntervals, datapointIntervalWarnings, anyOccurrenceWarning } from '../utils/helpers/alert-intervals.js';
-import { planNestedFields, projectResult, capRows, capRowsToSize, capText, compactRoles } from '../utils/helpers/output-limits.js';
+import { planNestedFields, projectResult, capRows, capRowsToSize, trimLeadingNoData, capText, compactRoles } from '../utils/helpers/output-limits.js';
 import { buildDashboardExport, buildWidgetsConfig, parseDashboardImport, type WidgetPosition } from '../utils/helpers/dashboard-transfer.js';
 import fs from 'fs/promises';
 import path from 'path';
@@ -2309,7 +2309,7 @@ export class LogicMonitorHandlers {
                 ...(data as any),
                 items: rawItems.map((row: any) => compactAlertWidgetRow(row)),
               })
-            : data;
+            : trimLeadingNoData(data);
           // With no maxRows, keep as many rows as fit the list-response limit (a table row can be 2,000 characters).
           const maxRows = args.maxRows === undefined ? undefined : Number(args.maxRows);
           if (maxRows !== undefined && (!Number.isFinite(maxRows) || maxRows < 0)) return data;

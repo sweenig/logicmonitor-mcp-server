@@ -3974,7 +3974,7 @@ describe('LogicMonitorHandlers', () => {
           type: 'cgraph',
           timestamps: Array.from({ length: n }, (_, i) => i),
           lines: [
-            { legend: 'a', data: Array.from({ length: n }, () => 'No Data') },
+            { legend: 'a', data: Array.from({ length: n }, (_, i) => i * 2) },
             { legend: 'b', data: Array.from({ length: n }, (_, i) => i) },
           ],
         } as any);
@@ -3990,6 +3990,43 @@ describe('LogicMonitorHandlers', () => {
 
         const byDefault: any = await handlers.handleToolCall('get_widget_data', { widgetId: 46764 });
         expect(JSON.stringify(byDefault, null, 2).length).toBeLessThan(41000);
+      });
+
+      it('reports leading "No Data" of a graph line as a count so maxRows applies to real values', async () => {
+        const pad = Array.from({ length: 230 }, () => 'No Data');
+        mockClient.getWidgetData.mockResolvedValue({
+          type: 'cgraph',
+          timestamps: Array.from({ length: 300 }, (_, i) => 1000 + i),
+          lines: [
+            { legend: 'padded', data: [...pad, ...Array.from({ length: 70 }, (_, i) => 91.7 + i)] },
+            { legend: 'later', data: [...pad, ...Array.from({ length: 10 }, () => 'No Data'), ...Array.from({ length: 60 }, () => 5)] },
+            { legend: 'full', data: Array.from({ length: 300 }, (_, i) => i) },
+          ],
+        } as any);
+
+        const result: any = await handlers.handleToolCall('get_widget_data', { widgetId: 46752, maxRows: 5 });
+        expect(result.lines[0].leadingNoData).toBe(230);
+        expect(result.lines[0].data).toEqual([91.7, 92.7, 93.7, 94.7, 95.7]);
+        expect(result.lines[1].leadingNoData).toBe(240);
+        expect(result.lines[1].dataStartsAtTimestampIndex).toBe(240); // the full line has no padding, so timestamps are not trimmed
+        expect(result.lines[0].dataStartsAtTimestampIndex).toBe(230);
+        expect(result.lines[1].data.every((v: any) => v === 5)).toBe(true);
+        // a line without padding is unchanged
+        expect(result.lines[2].leadingNoData).toBeUndefined();
+        expect(result.lines[2].data).toEqual([0, 1, 2, 3, 4]);
+      });
+
+      it('keeps timestamps aligned with a padded line and leaves trailing and interior "No Data"', async () => {
+        mockClient.getWidgetData.mockResolvedValue({
+          type: 'cgraph',
+          timestamps: [10, 20, 30, 40, 50],
+          lines: [{ legend: 'x', data: ['No Data', 'No Data', 1, 'No Data', 2] }],
+        } as any);
+        const result: any = await handlers.handleToolCall('get_widget_data', { widgetId: 1, maxRows: 100 });
+        expect(result.timestamps).toEqual([30, 40, 50]);
+        expect(result.lines[0].data).toEqual([1, 'No Data', 2]);
+        expect(result.lines[0].leadingNoData).toBe(2);
+        expect(result.lines[0].dataStartsAtTimestampIndex).toBeUndefined();
       });
 
       it('cuts both history lists of a gauge widget', async () => {

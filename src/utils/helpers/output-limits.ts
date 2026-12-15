@@ -108,6 +108,39 @@ export function capRowsToSize(data: any, maxChars: number): RowCap {
   return capRows(data, lo);
 }
 
+/**
+ * A graph line's data starts with the string "No Data" while its datapoint has no history. Leave those
+ * leading samples out and report them as `leadingNoData`, so a row cap applies to real values. The shared
+ * `timestamps` list loses the samples before the first real value on any line; a line that starts later than
+ * that keeps `dataStartsAtTimestampIndex` (data[i] is at timestamps[i + that]). Trailing and interior "No Data"
+ * stay. Data without lines, or without a real value anywhere, comes back untouched.
+ */
+export function trimLeadingNoData(data: any): any {
+  if (!data || typeof data !== 'object' || !Array.isArray(data.lines)) return data;
+  const leading = (line: any): number => {
+    if (!line || !Array.isArray(line.data)) return 0;
+    const i = line.data.findIndex((v: unknown) => v !== 'No Data');
+    return i === -1 ? line.data.length : i;
+  };
+  const counts: number[] = data.lines.map(leading);
+  const withValues = data.lines.filter((l: any) => Array.isArray(l?.data) && l.data.some((v: unknown) => v !== 'No Data'));
+  if (counts.every(c => c === 0) || withValues.length === 0) return data;
+  const common = Math.min(...withValues.map(leading));
+  const lines = data.lines.map((line: any, i: number) => {
+    if (counts[i] === 0) return line;
+    const extra = withValues.includes(line) ? counts[i] - common : 0;
+    return {
+      ...line,
+      leadingNoData: counts[i],
+      ...(extra > 0 ? { dataStartsAtTimestampIndex: extra } : {}),
+      data: line.data.slice(counts[i]),
+    };
+  });
+  const out: any = { ...data, lines };
+  if (common > 0 && Array.isArray(data.timestamps)) out.timestamps = data.timestamps.slice(common);
+  return out;
+}
+
 /** Cut text to maxChars and say how much was left out. */
 export function capText(text: string, maxChars: number): { text: string; omitted: number } {
   if (text.length <= maxChars) return { text, omitted: 0 };
