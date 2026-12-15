@@ -5823,6 +5823,38 @@ describe('LogicMonitorHandlers', () => {
       ).rejects.toThrow();
     });
 
+    it('answers a 404 on a group lookup with a hint to find the id, not permission or name fixes', async () => {
+      mockClient.getDeviceGroup.mockRejectedValue(new LogicMonitorApiError('API Error', {
+        status: 404,
+        errorCode: 1404,
+        errorMessage: 'The hostgroup ID <999999> is not found.',
+        path: '/device/groups/999999',
+      }));
+
+      const error: any = await handlers.handleToolCall('schedule_group_discovery', { groupId: 999999 }).catch(e => e);
+
+      expect(error).toBeInstanceOf(MCPError);
+      expect(error.code).toBe('GROUP_NOT_FOUND');
+      expect(error.message).toContain('999999');
+      const hint = (error.suggestions ?? []).join(' ');
+      expect(hint).toContain('list_resource_groups');
+      expect(hint).not.toMatch(/permissions|parent group path|unique/i);
+    });
+
+    it('keeps the parent-path and name hints for a 404 on a group create', async () => {
+      mockClient.createDeviceGroup.mockRejectedValue(new LogicMonitorApiError('API Error', {
+        status: 404,
+        errorCode: 1404,
+        errorMessage: 'Parent group not found',
+        path: '/device/groups',
+      }));
+
+      const error: any = await handlers.handleToolCall('create_resource_group', { name: 'x', parentId: 999999 }).catch(e => e);
+
+      expect(error.code).toBe('GROUP_NOT_FOUND');
+      expect((error.suggestions ?? []).join(' ')).toMatch(/parent group path/);
+    });
+
     it('reports an invalid argument as INVALID_PARAMETERS without blaming credentials', async () => {
       const error: any = await handlers.handleToolCall('create_netscan', { name: 'n', method: 'nmap', collectorId: 1 }).catch(e => e);
 

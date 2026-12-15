@@ -7,6 +7,11 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.32] - 2026-12-15
+
+### Changed
+- A 404 on a group lookup (for example `schedule_group_discovery` or `get_resource_group` with an unknown `groupId`) now suggests checking the id and finding it with `list_resource_groups`, instead of "check the parent group path", "ensure you have permissions to modify groups" and "verify the group name is unique". Group create and update calls keep the old wording.
+
 ## [v2.31] - 2026-12-15
 
 ### Changed
