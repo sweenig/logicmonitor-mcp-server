@@ -7,6 +7,12 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.34] - 2026-12-15
+
+### Changed
+
+- `get_widget_data` leaves the leading "No Data" padding of a graph line out of `lines[].data` and reports it as `leadingNoData`, so `maxRows` applies to real values (cgraph 46752 had 230 of 917 entries of padding, and `maxRows: 50` could return nothing else). `timestamps` starts at the first real value on any line; a line that starts later has `dataStartsAtTimestampIndex`. Lines without padding, and trailing or interior "No Data", are unchanged.
+
 ## [v2.33] - 2026-12-15
 
 ### Fixed
