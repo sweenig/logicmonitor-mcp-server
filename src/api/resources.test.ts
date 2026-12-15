@@ -215,6 +215,13 @@ describe('text widget JavaScript knowledge resource', () => {
     }
   });
 
+  it('explains third-party library widgets and datapoint history reads', async () => {
+    const text = await readText();
+    for (const term of ['## Third-party libraries (maps, charts)', '## Reading datapoint history', 'inline in a `<style>` block', '!important', 'document.body.contains(root)', 'nextPageParams', 'newest first']) {
+      expect(text).toContain(term);
+    }
+  });
+
   it('has example scripts that parse and an escaping helper that maps & to &amp;', async () => {
     const text = await readText();
     // The two examples are the <script> blocks that start with the IIFE; prose mentions of <script> are not matched.

@@ -7,6 +7,11 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.31] - 2026-12-15
+
+### Changed
+- The text widget knowledge resource (`lm://knowledge/text-widget-javascript`) gains two sections: loading third-party libraries such as Leaflet (CDN script with integrity hash, inline the CSS, scope and `!important` positioning rules, the debug-panel technique, timers across refreshes) and reading datapoint history from a widget (path, response shape, paging).
+
 ## [v2.30] - 2026-12-15
 
 ### Changed
