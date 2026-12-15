@@ -7,6 +7,11 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.33] - 2026-12-15
+
+### Fixed
+- `update_widget` on a text widget no longer reports `Unterminated string in JSON` for a change LogicMonitor saved. LogicMonitor sometimes answers a large PATCH with a `Content-Length` shorter than its body, so the JSON arrives cut off (seen with several `contentEdits` that grow the content to 20,000 characters). The tool now reads the widget back and reports the save when the content matches; otherwise, and for any other write with an unreadable response, the error says the change was probably saved and to read the object back, and the server log records the body length and its start and end.
+
 ## [v2.32] - 2026-12-15
 
 ### Changed

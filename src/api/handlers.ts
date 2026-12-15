@@ -42,7 +42,7 @@ import { buildDashboardExport, buildWidgetsConfig, parseDashboardImport, type Wi
 import fs from 'fs/promises';
 import path from 'path';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import { LogicMonitorApiError } from '../utils/core/lm-error.js';
+import { LogicMonitorApiError, UnreadableResponseError } from '../utils/core/lm-error.js';
 import { MCPError, ErrorCodes, ErrorSuggestions, InvalidArgumentError, createMCPError } from '../utils/core/error-handler.js';
 
 // Default field sets for curated responses (when no fields parameter specified)
@@ -2261,7 +2261,17 @@ export class LogicMonitorHandlers {
             const type = widget.type ?? ((await this.client.getWidget(widgetId, { fields: 'type' })) as any)?.type;
             if (type === 'dynamicTable') throw new InvalidArgumentError(topXErrorMessage(widget.topX));
           }
-          const updatedWidget = await this.client.updateWidget(widgetId, widget);
+          let updatedWidget: any;
+          try {
+            updatedWidget = await this.client.updateWidget(widgetId, widget);
+          } catch (error) {
+            // LogicMonitor can save a large text widget and still send a cut-off response body (its Content-Length
+            // is too short). Read the widget back: if the content is what was sent, report the save.
+            if (!(error instanceof UnreadableResponseError) || !error.likelySaved || typeof widget.content !== 'string') throw error;
+            const saved: any = await this.client.getWidget(widgetId, { fields: 'id,name,type,content,lastUpdatedOn' });
+            if (saved?.content !== widget.content) throw error;
+            updatedWidget = saved;
+          }
           // handleToolCall drops the content from this result unless returnFull is set
           return contentReplacements !== undefined && updatedWidget && typeof updatedWidget === 'object'
             ? { ...updatedWidget, contentEdits: { replacements: contentReplacements } }

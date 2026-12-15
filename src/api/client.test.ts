@@ -87,6 +87,32 @@ describe('LogicMonitor Client Utils', () => {
     });
   });
 
+  describe('a response body that is not valid JSON', () => {
+    const originalFetch = global.fetch;
+    afterEach(() => { global.fetch = originalFetch; });
+
+    const cutOff = '{\n  "id": 5,\n  "content": "AAAAAAAA';
+    const setup = (logger?: any) => {
+      global.fetch = jest.fn(async (..._args: any[]) => new Response(cutOff, { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch;
+      return new LogicMonitorClient({ company: 'test', bearerToken: 'token', logger });
+    };
+
+    it('tells the caller a write was probably saved and to read it back', async () => {
+      const client = setup();
+      await expect(client.updateWidget(5, { content: 'x' })).rejects.toThrow(/PATCH \/dashboard\/widgets\/5 \(HTTP 200\).*not valid JSON.*probably saved.*read the object back/s);
+    });
+
+    it('does not claim a read was saved, and logs what arrived', async () => {
+      const logger = jest.fn();
+      const client = setup(logger);
+      const err: Error = await client.getWidget(5).catch((e: Error) => e);
+      expect(err.message).toMatch(/not valid JSON/);
+      expect(err.message).not.toMatch(/probably saved/);
+      const entry = logger.mock.calls.find((c: any[]) => c[1] === 'LM API response is not valid JSON') as any[];
+      expect(entry[2]).toMatchObject({ bodyChars: cutOff.length, bodyEnd: cutOff, status: 200 });
+    });
+  });
+
   describe('datasource useWildValueAsUUID', () => {
     const originalFetch = global.fetch;
     afterEach(() => { global.fetch = originalFetch; });
@@ -209,14 +235,14 @@ describe('LogicMonitor Client Utils', () => {
               'x-rate-limit-remaining': '0',
               'x-rate-limit-window': '1',
             }),
-            json: async () => ({ errorMessage: 'Too many requests from this IP, please try again later.' }),
+            text: async function (this: any) { return JSON.stringify(await this.json()); }, json: async () => ({ errorMessage: 'Too many requests from this IP, please try again later.' }),
           } as unknown as Response;
         }
         return {
           ok: true,
           status: 200,
           headers: new Headers(),
-          json: async () => ({ id: 1, description: 'test-collector' }),
+          text: async function (this: any) { return JSON.stringify(await this.json()); }, json: async () => ({ id: 1, description: 'test-collector' }),
         } as unknown as Response;
       }) as unknown as typeof fetch;
 
@@ -254,7 +280,7 @@ describe('LogicMonitor Client Utils', () => {
           : page === 2
             ? { dataPoints: ['a'], values: [[2]], time: [2000], nextPageParams: 'start=0&end=99' }
             : { dataPoints: ['a'], values: [[1]], time: [1000], nextPageParams: '' };
-        return { ok: true, status: 200, headers: new Headers(), json: async () => body } as unknown as Response;
+        return { ok: true, status: 200, headers: new Headers(), text: async function (this: any) { return JSON.stringify(await this.json()); }, json: async () => body } as unknown as Response;
       }) as unknown as typeof fetch;
 
       const client = new LogicMonitorClient({ company: 'test', bearerToken: 'token' });
@@ -275,7 +301,7 @@ describe('LogicMonitor Client Utils', () => {
         ok: true,
         status: 200,
         headers: new Headers(),
-        json: async () => ({ dataPoints: ['a'], values: [[1]], time: [1000], nextPageParams: 'start=0&end=50' }),
+        text: async function (this: any) { return JSON.stringify(await this.json()); }, json: async () => ({ dataPoints: ['a'], values: [[1]], time: [1000], nextPageParams: 'start=0&end=50' }),
       } as unknown as Response)) as unknown as typeof fetch;
 
       const client = new LogicMonitorClient({ company: 'test', bearerToken: 'token' });
@@ -294,7 +320,7 @@ describe('LogicMonitor Client Utils', () => {
           ok: true,
           status: 200,
           headers: new Headers(),
-          json: async () => ({ dataPoints: ['a'], values: [[1]], time: [1000], nextPageParams: '' }),
+          text: async function (this: any) { return JSON.stringify(await this.json()); }, json: async () => ({ dataPoints: ['a'], values: [[1]], time: [1000], nextPageParams: '' }),
         } as unknown as Response;
       }) as unknown as typeof fetch;
       const client = new LogicMonitorClient({ company: 'test', bearerToken: 'token' });
@@ -345,7 +371,7 @@ describe('LogicMonitor Client Utils', () => {
         let requested = '';
         global.fetch = jest.fn(async (url: any) => {
           requested = String(url);
-          return { ok: true, status: 200, headers: new Headers(), json: async () => ({ dataPoints: [] }) } as unknown as Response;
+          return { ok: true, status: 200, headers: new Headers(), text: async function (this: any) { return JSON.stringify(await this.json()); }, json: async () => ({ dataPoints: [] }) } as unknown as Response;
         }) as unknown as typeof fetch;
         const client = new LogicMonitorClient({ company: 'test', bearerToken: 'token' });
         await client.getWidgetData(7, params);
@@ -393,7 +419,7 @@ describe('LogicMonitor Client Utils', () => {
         ok: true,
         status: 200,
         headers: new Headers(),
-        json: async () => ({ dataPoints: ['a'], values: [[2], [1]], time: [2000, 1000], nextPageParams: '' }),
+        text: async function (this: any) { return JSON.stringify(await this.json()); }, json: async () => ({ dataPoints: ['a'], values: [[2], [1]], time: [2000, 1000], nextPageParams: '' }),
       } as unknown as Response)) as unknown as typeof fetch;
 
       const client = new LogicMonitorClient({ company: 'test', bearerToken: 'token' });
@@ -410,7 +436,7 @@ describe('LogicMonitor Client Utils', () => {
           ok: false,
           status: 404,
           headers: new Headers(),
-          json: async () => ({ errorMessage: 'Collector not found' }),
+          text: async function (this: any) { return JSON.stringify(await this.json()); }, json: async () => ({ errorMessage: 'Collector not found' }),
         } as unknown as Response;
       }) as unknown as typeof fetch;
 
@@ -430,7 +456,7 @@ describe('property upsert', () => {
     ok: status < 400,
     status,
     headers: new Headers(),
-    json: async () => body,
+    text: async function (this: any) { return JSON.stringify(await this.json()); }, json: async () => body,
   } as unknown as Response);
 
   const mockFetch = (...responses: Response[]) => {
@@ -510,7 +536,7 @@ describe('fields="*" handling', () => {
       ok: true,
       status: 200,
       headers: new Headers({ 'content-type': 'application/json' }),
-      json: async () => ({ id: 1 }),
+      text: async function (this: any) { return JSON.stringify(await this.json()); }, json: async () => ({ id: 1 }),
     });
     (global as any).fetch = mockFetch;
     const client = new LogicMonitorClient({ company: 'acme', bearerToken: 'token' });

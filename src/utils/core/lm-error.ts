@@ -74,3 +74,17 @@ export class LogicMonitorApiError extends Error {
     };
   }
 }
+
+/**
+ * LogicMonitor answered 2xx but the body is not valid JSON (for example a PATCH whose Content-Length is
+ * shorter than the body it meant to send, so the JSON is cut off). For a write, the change is probably saved.
+ */
+export class UnreadableResponseError extends Error {
+  public readonly likelySaved: boolean;
+
+  constructor(message: string, likelySaved: boolean) {
+    super(message);
+    this.name = 'UnreadableResponseError';
+    this.likelySaved = likelySaved;
+  }
+}

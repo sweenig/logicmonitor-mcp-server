@@ -7,7 +7,7 @@
 
 import { rateLimiter } from '../utils/core/rate-limiter.js';
 import { formatLogicMonitorFilter } from '../utils/helpers/filters.js';
-import { LogicMonitorApiError } from '../utils/core/lm-error.js';
+import { LogicMonitorApiError, UnreadableResponseError } from '../utils/core/lm-error.js';
 import { parseNextPageParams, mergeInstanceDataPages, annotateTruncation, summarizeInstanceData } from '../utils/helpers/instance-data.js';
 
 /** Safety cap on pages followed when autoPaginate is requested for instance data. */
@@ -175,7 +175,34 @@ export class LogicMonitorClient {
         const text = await response.text();
         data = response.ok ? { format: 'csv', data: text } : { errmsg: text };
       } else {
-        data = await response.json();
+        const text = await response.text();
+        try {
+          data = text === '' ? {} : JSON.parse(text);
+        } catch (parseError) {
+          // The body is not valid JSON (cut off in transit, or LogicMonitor sent something else). Keep what
+          // we can see so the cause is findable, and for a write say that it may have been applied.
+          this.logger?.('error', 'LM API response is not valid JSON', {
+            method,
+            path,
+            status: response.status,
+            contentType,
+            contentLength: response.headers.get('content-length'),
+            contentEncoding: response.headers.get('content-encoding'),
+            transferEncoding: response.headers.get('transfer-encoding'),
+            bodyChars: text.length,
+            bodyStart: text.slice(0, 200),
+            bodyEnd: text.slice(-200),
+            error: parseError instanceof Error ? parseError.message : String(parseError),
+          });
+          const detail = parseError instanceof Error ? parseError.message : String(parseError);
+          const isWrite = method !== 'GET';
+          const likelySaved = isWrite && response.ok;
+          throw new UnreadableResponseError(
+            `LogicMonitor answered ${method} ${path} (HTTP ${response.status}) with a body that is not valid JSON (${detail}; ${text.length} characters received).` +
+              (likelySaved ? ' The change was probably saved: read the object back (for example with the matching get tool) to check before retrying.' : ''),
+            likelySaved,
+          );
+        }
       }
 
       const duration = Date.now() - startTime;
