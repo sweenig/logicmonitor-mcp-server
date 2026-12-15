@@ -273,6 +273,25 @@ A big number: how many direct sub-groups a group has (`numOfDirectSubGroups` fro
 </script>
 ```
 
+## Third-party libraries (maps, charts)
+
+A widget can load a library such as Leaflet, with two portal quirks (found building a map widget; the API stores `config.content` verbatim, so what goes wrong happens in the browser at render time):
+
+- **A script from a CDN runs; a stylesheet link does not.** `<script src="https://unpkg.com/..." integrity="sha384-..." crossorigin="">` works (keep the integrity hash). An external `<link rel="stylesheet" href="https://unpkg.com/...">` had no effect (Leaflet's tiles computed `display: inline`), although a `data:` URL stylesheet link applied in the test above; not tested: why they differ. **Paste the library's CSS inline in a `<style>` block** inside the widget.
+- **Portal CSS overrides plain class rules.** `.leaflet-tile { position: absolute }` computed `position: relative`. Scope every rule that matters to the widget's wrapper id and add `!important`: `#my-map .leaflet-tile { position: absolute !important; }`. Check each positioning rule the library depends on (tiles, panes, markers, controls).
+- **Debug panel.** When something renders wrong, write a temporary `<pre>` into the widget that prints `getComputedStyle(el).position` / `.display` and `el.outerHTML` for the failing elements, then screenshot the dashboard. That found both causes above; remove the panel afterwards.
+- **A refresh re-runs the script.** A `setInterval` in it needs a "still attached" check (`if (!document.body.contains(root)) { clearInterval(timer); return; }`) or the timers pile up with each refresh.
+- **Maps without a library.** A keyless `https://maps.google.com/maps?q=<lat>,<lng>&z=1&output=embed` iframe works but cannot draw a path.
+
+## Reading datapoint history
+
+`GET /santaba/rest/device/devices/{deviceId}/devicedatasources/{ddsId}/instances/{instanceId}/data?datapoints=a,b&start=<seconds>&end=<seconds>` (same `lmApi` helper as above). The response has:
+
+- `dataPoints`: the datapoint names, **not necessarily in the order requested**; map columns by name.
+- `values`: one row per sample, **newest first**, in the `dataPoints` column order.
+- `time`: the sample times in milliseconds, matching `values` row for row.
+- `nextPageParams`: a query string (empty or absent on the last page); merge it into the next request to page.
+
 ## Limits and cautions
 
 - **Prefer read-only calls.** The script runs with the viewer's own session, so it can do whatever that user can, including writes. A widget that sends anything other than GET is a risk on a shared dashboard; do not build one unless that is the point.
