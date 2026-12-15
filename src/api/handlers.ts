@@ -4019,16 +4019,24 @@ export class LogicMonitorHandlers {
     }
     // Not found errors (404)
     else if (httpStatus === 404) {
-      if (toolName.includes('device') || toolName.includes('resource')) {
+      if (toolName.includes('group')) {
+        code = ErrorCodes.GROUP_NOT_FOUND;
+        // Create and update calls can 404 on a parent path or a name clash; a lookup (get, schedule discovery, list
+        // members, delete) only names an id, so the hint is to find the right id.
+        suggestions = /^(create|update)_/.test(toolName)
+          ? [...ErrorSuggestions.groupOperations]
+          : [
+            'Verify the group ID exists; the ID in the message was not found',
+            'Use list_resource_groups to find the correct group ID (filter by name, for example filter: \'name~"prod"\')',
+            'Check if the group was recently deleted',
+          ];
+      } else if (toolName.includes('device') || toolName.includes('resource')) {
         code = ErrorCodes.DEVICE_NOT_FOUND;
         suggestions = [
           'Verify the device ID exists',
           'Check if the device was recently deleted',
           'Use list_resources to find the correct ID',
         ];
-      } else if (toolName.includes('group')) {
-        code = ErrorCodes.GROUP_NOT_FOUND;
-        suggestions = [...ErrorSuggestions.groupOperations];
       } else if (toolName.includes('alert')) {
         code = ErrorCodes.ALERT_NOT_FOUND;
         suggestions = [...ErrorSuggestions.alertOperations];
