@@ -20,7 +20,7 @@ describe('LogicMonitorHandlers', () => {
   let mockClient: jest.Mocked<LogicMonitorClient>;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
 
     // Create mock client
     mockClient = {
