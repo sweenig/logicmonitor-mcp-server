@@ -67,6 +67,13 @@ if [[ -z "$NAME" ]]; then
 fi
 require_portal_exists "$NAME"
 
+# Read the current port before saving anything, so a compose file whose port
+# cannot be read fails the whole edit instead of leaving it half-applied.
+CUR_PORT=""
+if [[ -z "$NEW_PORT" ]]; then
+  CUR_PORT="$(read_portal_port "$NAME")"
+fi
+
 if [[ -z "$NEW_READONLY" && -z "$NEW_PORT" && -z "$NEW_RATE_MAX" && -z "$NEW_RATE_WINDOW" && "$ROTATE_TOKEN" == "false" && "$ROTATE_BEARER_TOKEN" == "false" && "$REBUILD_IMAGE" == "false" ]]; then
   log_error "Nothing to change - pass at least one of --readonly, --port, --rate-limit-max, --rate-limit-window, --rotate-token, --rotate-bearer-token, --rebuild-image."
   exit 1
@@ -125,7 +132,6 @@ if [[ -n "$NEW_RATE_MAX" || -n "$NEW_RATE_WINDOW" ]]; then
   # Regenerate the compose file (keeping the current port) so portals created
   # before these settings existed pick up the new variables.
   if [[ -z "$NEW_PORT" ]]; then
-    CUR_PORT="$(read_portal_port "$NAME")"
     write_compose_file "$NAME" "$CUR_PORT"
   fi
   CHANGED="true"
