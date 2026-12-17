@@ -39,7 +39,7 @@ if [[ -z "$NAME" ]]; then
 fi
 require_portal_exists "$NAME"
 
-PORT="$(grep -oE '"[0-9]+:3000"' "$(compose_file "$NAME")" | head -1 | grep -oE '^"[0-9]+' | tr -d '"')"
+PORT="$(compose_port "$(compose_file "$NAME")")"
 
 ensure_image_built "false"
 log_info "Starting portal \"$NAME\" ..."

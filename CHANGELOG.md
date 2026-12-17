@@ -7,6 +7,12 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.40] - 2026-12-17
+
+### Changed
+
+- Portal containers publish their port on `127.0.0.1` only (`127.0.0.1:<port>:3000`) and the Portal Manager web UI binds to `127.0.0.1` (override with `WEBUI_BIND_ADDRESS` in `webui/.env`), so neither is reachable from the network. Existing portals are migrated the next time they start or restart; port parsing in the scripts accepts both the old and the new mapping.
+
 ## [v2.39] - 2026-12-15
 
 ### Added

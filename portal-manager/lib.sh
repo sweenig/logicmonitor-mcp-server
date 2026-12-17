@@ -159,13 +159,19 @@ next_free_port() {
   if [[ -d "$PORTALS_DIR" ]]; then
     for f in "$PORTALS_DIR"/*/docker-compose.yml; do
       [[ -f "$f" ]] || continue
-      port="$(grep -oE '"[0-9]+:3000"' "$f" | head -1 | grep -oE '^"[0-9]+' | tr -d '"')"
+      port="$(compose_port "$f")"
       if [[ -n "$port" && "$port" -gt "$max" ]]; then
         max="$port"
       fi
     done
   fi
   echo "$((max + 1))"
+}
+
+# Host port of a portal's compose file, whether the mapping is "3000:3000" or
+# "127.0.0.1:3000:3000". Empty output if there is none.
+compose_port() {
+  grep -oE '"([0-9.]+:)?[0-9]+:3000"' "$1" | head -1 | grep -oE '[0-9]+:3000"$' | grep -oE '^[0-9]+' || true
 }
 
 ensure_image_built() {
@@ -190,7 +196,7 @@ services:
     container_name: $(container_name "$name")
     restart: unless-stopped
     ports:
-      - "${port}:3000"
+      - "127.0.0.1:${port}:3000"
     environment:
       # Populated from the decrypted vault at "docker compose up" time
       # (see decrypt_env_to_vars in lib.sh) - never stored in this file.
@@ -217,8 +223,20 @@ services:
 EOF
 }
 
+# Older portals were generated with "PORT:3000", which Docker publishes on every
+# interface. Rewrite that to loopback only; a no-op once migrated.
+migrate_compose_to_loopback() {
+  local file
+  file="$(compose_file "$1")"
+  if grep -qE '^[[:space:]]*- "[0-9]+:3000"' "$file"; then
+    sed -i -E 's/^([[:space:]]*- )"([0-9]+:3000)"/\1"127.0.0.1:\2"/' "$file"
+    log_info "Portal \"$1\" now publishes its port on 127.0.0.1 only."
+  fi
+}
+
 compose_up() {
   local name="$1"
+  migrate_compose_to_loopback "$name"
   decrypt_env_to_vars "$name"
   docker compose \
     --project-name "$(project_name "$name")" \

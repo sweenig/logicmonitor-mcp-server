@@ -61,7 +61,7 @@ docker compose up -d --build
 
 Open `http://localhost:5051` (or whatever `WEBUI_PORT` is in `webui/.env`; change it with `./setup.sh --port N` and `docker compose up -d`) and log in with the password you just set.
 
-> **Security note:** this service runs with `network_mode: host`, so the web UI port is reachable from your whole network, not just `localhost`. Keep it on a trusted machine/network, or firewall the port off.
+> **Security note:** the web UI listens on `127.0.0.1` only, and so does every portal container (`127.0.0.1:<port>:3000`; portals created earlier are rewritten the next time they start). To reach either from another machine, set `WEBUI_BIND_ADDRESS=0.0.0.0` in `webui/.env`, or edit a portal's port mapping, and firewall the port.
 
 ### 3. Add a portal in the web UI
 

@@ -195,4 +195,4 @@ def api_reveal_token(name):
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("WEBUI_PORT", "5051")))
+    app.run(host=os.environ.get("WEBUI_BIND_ADDRESS", "127.0.0.1"), port=int(os.environ.get("WEBUI_PORT", "5051")))
