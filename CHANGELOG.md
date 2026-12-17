@@ -7,6 +7,12 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.41] - 2026-12-17
+
+### Fixed
+
+- Portal Manager scripts no longer exit silently when they cannot read a portal's port from its compose file. `start-portal.sh` and `edit-portal.sh` print `Could not read the port from <file>` and exit non-zero before touching any container; `list-portals.sh` (and the web UI) shows that portal as "port unreadable" and still lists the others; the next-free-port search skips such a file with a warning.
+
 ## [v2.40] - 2026-12-17
 
 ### Changed

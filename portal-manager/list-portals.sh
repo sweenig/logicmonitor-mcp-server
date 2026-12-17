@@ -25,13 +25,19 @@ for dir in "$PORTALS_DIR"/*/; do
   compose="$(compose_file "$name")"
   [[ -f "$enc" && -f "$compose" ]] || continue
 
-  port="$(compose_port "$compose")"
+  port_unreadable="false"
+  port="$(compose_port "$compose")" || { port="-"; port_unreadable="true"; }
 
   if ! check_env_readable "$name"; then
     # Permission denied is reported loudly (check_env_readable already wrote
     # to stderr) and flagged in its own row - NOT silently shown as
     # read-write/no-auth, which would be actively misleading.
     rows+=("$name|$port|ERROR|ERROR|permission denied reading secrets|false|0|0|-")
+    continue
+  fi
+  if [[ "$port_unreadable" == "true" ]]; then
+    # No port means the portal cannot be started or reached; say so, keep listing the others.
+    rows+=("$name|$port|ERROR|ERROR|port unreadable in $compose|false|0|0|-")
     continue
   fi
 
@@ -76,6 +82,7 @@ if [[ "$JSON" == "true" ]]; then
     [[ "$first" == "false" ]] && echo ","
     first="false"
     if [[ "$readonly_val" == "ERROR" ]]; then
+      [[ "$port" == "-" ]] && port="null"
       printf '  {"name": "%s", "port": %s, "error": "%s"}' "$name" "$port" "$status"
     else
       printf '  {"name": "%s", "port": %s, "readOnly": %s, "authenticated": %s, "status": "%s", "version": "%s", "imageOutdated": %s, "rateLimitMax": %s, "rateLimitWindowSeconds": %s}' \
