@@ -7,6 +7,12 @@ and this project uses MAJOR.MINOR versions (for example `v2.0`): most releases a
 
 ## [Unreleased]
 
+## [v2.42] - 2026-12-17
+
+### Fixed
+
+- `edit-portal.sh` reads the portal's port before it saves any setting, so a compose file with an unreadable port fails the edit up front ("Could not read the port from ...") instead of saving the new settings first and then erroring.
+
 ## [v2.41] - 2026-12-17
 
 ### Fixed
