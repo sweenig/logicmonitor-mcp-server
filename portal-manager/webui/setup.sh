@@ -106,6 +106,8 @@ fi
 # Port: --port flag, else the existing .env value, else the default.
 WEBUI_PORT="${CLI_PORT:-$(env_value WEBUI_PORT)}"
 WEBUI_PORT="${WEBUI_PORT:-$DEFAULT_PORT}"
+WEBUI_BIND_ADDRESS="$(env_value WEBUI_BIND_ADDRESS)"
+WEBUI_BIND_ADDRESS="${WEBUI_BIND_ADDRESS:-127.0.0.1}"
 
 # Note when a copied-over .env had a different checkout path (refreshed below).
 OLD_REPO_ROOT="$(env_value REPO_ROOT)"
@@ -169,7 +171,8 @@ HOST_UID=$(id -u)
 HOST_GID=$(id -g)
 DOCKER_GID=${DOCKER_GID}
 WEBUI_PORT=${WEBUI_PORT}
+WEBUI_BIND_ADDRESS=${WEBUI_BIND_ADDRESS}
 EOF
 chmod 600 "$ENV_FILE"
 
-echo "✅ Wrote $ENV_FILE (web UI port: $WEBUI_PORT, vault key: $VAULT_KEY_FILE)" >&2
+echo "✅ Wrote $ENV_FILE (web UI listens on $WEBUI_BIND_ADDRESS:$WEBUI_PORT, vault key: $VAULT_KEY_FILE)" >&2

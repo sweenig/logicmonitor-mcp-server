@@ -25,7 +25,7 @@ for dir in "$PORTALS_DIR"/*/; do
   compose="$(compose_file "$name")"
   [[ -f "$enc" && -f "$compose" ]] || continue
 
-  port="$(grep -oE '"[0-9]+:3000"' "$compose" | head -1 | grep -oE '^"[0-9]+' | tr -d '"')"
+  port="$(compose_port "$compose")"
 
   if ! check_env_readable "$name"; then
     # Permission denied is reported loudly (check_env_readable already wrote

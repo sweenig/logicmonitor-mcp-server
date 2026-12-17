@@ -41,5 +41,8 @@ USER appuser
 
 # Overridden at runtime by WEBUI_PORT from .env (compose env_file).
 ENV WEBUI_PORT=5051
+# Loopback only by default (the container uses host networking, so 0.0.0.0 would
+# expose the admin UI to the whole network). Set WEBUI_BIND_ADDRESS=0.0.0.0 in .env to open it up.
+ENV WEBUI_BIND_ADDRESS=127.0.0.1
 EXPOSE ${WEBUI_PORT}
-CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${WEBUI_PORT} --workers 2 app:app"]
+CMD ["sh", "-c", "exec gunicorn --bind ${WEBUI_BIND_ADDRESS}:${WEBUI_PORT} --workers 2 app:app"]
