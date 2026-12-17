@@ -125,7 +125,7 @@ if [[ -n "$NEW_RATE_MAX" || -n "$NEW_RATE_WINDOW" ]]; then
   # Regenerate the compose file (keeping the current port) so portals created
   # before these settings existed pick up the new variables.
   if [[ -z "$NEW_PORT" ]]; then
-    CUR_PORT="$(compose_port "$(compose_file "$NAME")")"
+    CUR_PORT="$(read_portal_port "$NAME")"
     write_compose_file "$NAME" "$CUR_PORT"
   fi
   CHANGED="true"
@@ -143,7 +143,7 @@ if [[ "$REBUILD_IMAGE" == "true" ]]; then
 fi
 
 if [[ "$CHANGED" == "true" ]]; then
-  PORT="$(compose_port "$(compose_file "$NAME")")"
+  PORT="$(read_portal_port "$NAME")"
   log_info "Recreating portal \"$NAME\" ..."
   compose_up "$NAME"
   HEALTHY="false"

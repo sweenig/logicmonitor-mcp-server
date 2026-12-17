@@ -159,8 +159,8 @@ next_free_port() {
   if [[ -d "$PORTALS_DIR" ]]; then
     for f in "$PORTALS_DIR"/*/docker-compose.yml; do
       [[ -f "$f" ]] || continue
-      port="$(compose_port "$f")"
-      if [[ -n "$port" && "$port" -gt "$max" ]]; then
+      port="$(compose_port "$f")" || { log_warn "Skipping $f in the next-free-port search: could not read its port."; continue; }
+      if [[ "$port" -gt "$max" ]]; then
         max="$port"
       fi
     done
@@ -169,9 +169,27 @@ next_free_port() {
 }
 
 # Host port of a portal's compose file, whether the mapping is "3000:3000" or
-# "127.0.0.1:3000:3000". Empty output if there is none.
+# "127.0.0.1:3000:3000". Prints nothing and returns 1 if there is none. (The
+# grep pipeline is wrapped so a no-match cannot abort a caller under
+# "set -e" + pipefail without a message; see read_portal_port.)
 compose_port() {
-  grep -oE '"([0-9.]+:)?[0-9]+:3000"' "$1" | head -1 | grep -oE '[0-9]+:3000"$' | grep -oE '^[0-9]+' || true
+  local port
+  port="$(grep -oE '"([0-9.]+:)?[0-9]+:3000"' "$1" 2>/dev/null | head -1 | grep -oE '[0-9]+:3000"$' | grep -oE '^[0-9]+' || true)"
+  [[ -n "$port" ]] || return 1
+  printf '%s\n' "$port"
+}
+
+# Host port of the named portal, or a one-line error naming the file and a
+# non-zero return. Use as: PORT="$(read_portal_port "$NAME")" (under set -e the
+# script then exits after the message).
+read_portal_port() {
+  local file port
+  file="$(compose_file "$1")"
+  if ! port="$(compose_port "$file")"; then
+    log_error "Could not read the port from $file (expected a ports entry such as \"127.0.0.1:3001:3000\"). Fix the file by hand or recreate the portal."
+    return 1
+  fi
+  printf '%s\n' "$port"
 }
 
 ensure_image_built() {

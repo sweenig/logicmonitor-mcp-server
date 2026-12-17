@@ -39,7 +39,7 @@ if [[ -z "$NAME" ]]; then
 fi
 require_portal_exists "$NAME"
 
-PORT="$(compose_port "$(compose_file "$NAME")")"
+PORT="$(read_portal_port "$NAME")"
 
 ensure_image_built "false"
 log_info "Starting portal \"$NAME\" ..."

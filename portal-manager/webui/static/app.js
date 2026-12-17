@@ -52,7 +52,7 @@ function renderRow(portal) {
       <button class="icon-btn danger-icon remove-btn" title="Remove" aria-label="Remove ${portal.name}">${ICON_TRASH}</button>
     </td>
     <td>${portal.name}</td>
-    <td>${portal.port}</td>
+    <td>${portal.port ?? "unreadable"}</td>
     <td>${modeBadge}</td>
     <td>${portal.status}${versionBadge}${imageBadge}</td>
     <td>${rateLimitCell(portal)}</td>
